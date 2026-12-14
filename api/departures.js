@@ -1,10 +1,10 @@
-import {remoteStore,manage,delivery,processDue} from "./_departures.js";
+import {redisConfig,remoteStore,manage,delivery,processDue} from "./_departures.js";
 import {limited,send} from "./_lib.js";
 export default async function handler(req,res){
   res.setHeader("Cache-Control","no-store");
   const env=process.env;
   const keys={publicKey:env.VAPID_PUBLIC_KEY,privateKey:env.VAPID_PRIVATE_KEY,subject:env.VAPID_SUBJECT};
-  const ready=Object.values(keys).every(Boolean) && env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN && env.CRON_SECRET;
+  const ready=Object.values(keys).every(Boolean) && redisConfig(env) && env.CRON_SECRET;
   if(!ready && req.method==="GET" && req.query.tick!=="1")return send(res,200,{scheduled:false});
   if(!ready)return send(res,503,{error:"Background delivery is not configured."});
   const store=remoteStore();

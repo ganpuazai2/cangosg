@@ -7,7 +7,14 @@ import {assess,weekdayStart} from "../public/departure.mjs";
 const queue="cango:due";
 const key=id=>"cango:alert:"+id;
 const lifetime=60*60000;
-export function remoteStore(db=Redis.fromEnv()){
+export function redisConfig(env){
+  if(env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN)
+    return {url:env.UPSTASH_REDIS_REST_URL,token:env.UPSTASH_REDIS_REST_TOKEN};
+  if(env.KV_REST_API_URL && env.KV_REST_API_TOKEN)
+    return {url:env.KV_REST_API_URL,token:env.KV_REST_API_TOKEN};
+  return null;
+}
+export function remoteStore(db=new Redis(redisConfig(process.env))){
   return {
     heartbeat:()=>db.set("cango:worker:last",Date.now(),{ex:180}),
     running:async()=>Boolean(await db.get("cango:worker:last")),

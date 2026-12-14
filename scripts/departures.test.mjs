@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {assess,weekdayStart} from "../public/departure.mjs";
-import {manage,processDue} from "../api/_departures.js";
+import {redisConfig,manage,processDue} from "../api/_departures.js";
 
 const minute=60000,now=Date.parse("2026-12-18T08:00:00+08:00");
 const at=min=>now+min*minute;
@@ -139,4 +139,9 @@ test("reject empty, unordered, expired or distant journeys",async()=>{
   const [a,b]=routeJob.stops;
   for(const stops of [[],[b,a],[{...a,at:now}],[{...a,at:at(241)}],[{...a,stop:""}]])
     assert.equal((await manage(memory(),{...routeJob,stops},now))[0],400);
+});
+
+test("Redis accepts a complete Marketplace pair and rejects mixed providers",()=>{
+  assert.deepEqual(redisConfig({KV_REST_API_URL:"url",KV_REST_API_TOKEN:"token"}),{url:"url",token:"token"});
+  assert.equal(redisConfig({UPSTASH_REDIS_REST_URL:"url",KV_REST_API_TOKEN:"token"}),null);
 });

@@ -41,16 +41,24 @@ async function main(){
   if((await status()).scheduled){console.log("The worker is already running. Use Send a test notification in CanGo.");return;}
   cli(["whoami"]);
   cli(["project","inspect",project,"--scope",team]);
-  cli(["link","--yes","--team",team,"--project",project]);
+  cli(["link","--yes","--scope",team,"--project",project]);
   const existing=cli(["env","ls","production","--scope",team]);
-  const configured=names.filter(name=>existing.includes(name));
-  if(configured.length)throw Error("Existing settings detected. Follow docs/departure-alerts.md to finish the setup without replacing keys.");
-  console.log("Use a free Upstash Redis database and cron-job.org account. Inputs stay out of shell history.");
-  const url=await ask("Upstash REST URL");
-  if(!/^https:\/\/[a-z0-9-]+\.upstash\.io\/?$/i.test(url))throw Error("Use the HTTPS Upstash database REST URL.");
-  const token=await ask("Upstash REST token");
-  const redis=new Redis({url,token});
-  if(await redis.ping().catch(()=>"")!=="PONG")throw Error("Upstash did not respond to PING.");
+  const direct=names.slice(0,2).every(n=>existing.includes(n));
+  const linked=direct || ["KV_REST_API_URL","KV_REST_API_TOKEN"].every(n=>existing.includes(n));
+  if(names.slice(linked?2:0).some(n=>existing.includes(n)))
+    throw Error("Existing settings detected. Follow docs/departure-alerts.md to finish the setup without replacing keys.");
+  const values=[];
+  if(linked){
+    console.log("Production Redis settings detected. Only the scheduler connection is needed.");
+  }else{
+    console.log("Use a free Upstash Redis database and cron-job.org account. Inputs stay out of shell history.");
+    const url=await ask("Upstash REST URL");
+    if(!/^https:\/\/[a-z0-9-]+\.upstash\.io\/?$/i.test(url))throw Error("Use the HTTPS Upstash database REST URL.");
+    const token=await ask("Upstash REST token");
+    const redis=new Redis({url,token});
+    if(await redis.ping().catch(()=>"")!=="PONG")throw Error("Upstash did not respond to PING.");
+    values.push(url,token);
+  }
   const apiKey=await ask("cron-job.org API key");
   async function cron(path="",method="GET",job){
     const r=await fetch("https://api.cron-job.org/jobs"+path,{
@@ -64,14 +72,14 @@ async function main(){
   if(!Array.isArray(jobs)||jobs.some(j=>j.url===target))throw Error("Check existing scheduler jobs before activating another worker.");
   const {publicKey,privateKey}=webpush.generateVAPIDKeys();
   const secret=randomBytes(32).toString("hex");
-  const values=[url,token,publicKey,privateKey,site+"/",secret];
+  values.push(publicKey,privateKey,site+"/",secret);
   console.log("Creating a disabled one-minute job and configuring the existing production project.");
   const {jobId}=await cron("","PUT",{url:target,title:"CanGo SG trip reminders",enabled:false,saveResponses:false,
     schedule:{timezone:"Asia/Singapore",hours:[-1],mdays:[-1],minutes:[-1],months:[-1],wdays:[-1]},
     extendedData:{headers:{Authorization:"Bearer "+secret}}});
   if(!Number.isInteger(jobId))throw Error("Could not confirm creation of the scheduler job.");
   console.log("Scheduler job "+jobId+" created.");
-  for(const [i,name] of names.entries()){
+  for(const [i,name] of names.slice(linked?2:0).entries()){
     cli(["env","add",name,"production","--sensitive","--yes","--scope",team],values[i]);
     console.log(name+" configured.");
   }

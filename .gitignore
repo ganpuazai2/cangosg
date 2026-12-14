@@ -4,3 +4,6 @@ node_modules/
 PLAN-*.md
 
 .local-push/
+
+.vercel
+.env*

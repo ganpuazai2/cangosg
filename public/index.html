@@ -88,6 +88,7 @@
   .when { display: flex; gap: 8px; align-items: center; }
   .seg { display: flex; background: var(--chip); border-radius: var(--r-md); padding: 3px; flex: 1; position: relative; }
   .seg button { flex: 1; border: 0; background: none; color: var(--muted); padding: 9px 4px; border-radius: 9px; font-size: 15px; font-weight: 600; transition: background .2s, color .2s; }
+  .seg button[data-only] { min-height:44px; font-size:clamp(13px,3.9vw,15px); padding-inline:1px; }
   .seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
   .when input[type=time] { width: 116px; padding: 11px; font-size: 16px; }
   .row { display: flex; gap: 8px; }
@@ -1044,7 +1045,8 @@
       <div class="when" role="group" aria-label="Travel by">
         <div class="seg">
           <button data-only="any" aria-pressed="true">Bus + MRT</button>
-          <button data-only="bus" aria-pressed="false">🚌 Bus only</button>
+          <button data-only="bus" aria-pressed="false">Bus only</button>
+          <button data-only="mrt" aria-pressed="false">MRT only</button>
         </div>
       </div>
       <div id="saveAs" class="save-as" hidden>Save destination as

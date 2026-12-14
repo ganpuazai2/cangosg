@@ -5,7 +5,7 @@ import { onemap, send, limited } from "./_lib.js";
 //   &maxWalk=1000            (metres; lowered in rain mode)
 //   &avoid=EW,NS             (MRT line prefixes to steer away from during disruptions)
 //   &pref=fewer              (prefer fewer transfers / direct buses)
-//   &only=bus                (bus-only routes, no MRT)
+//   &only=bus|mrt            (restrict rides, allow walking)
 
 const pad = (n) => String(n).padStart(2, "0");
 
@@ -74,6 +74,13 @@ function shape(it, avoid) {
   };
 }
 
+// OneMap rail results can include LRT or a walk with no train.
+export function isMrtJourney({ legs = [] }) {
+  const rides = legs.filter(leg => leg.mode !== "WALK");
+  return rides.length > 0 && rides.every(leg =>
+    leg.mode === "SUBWAY" && !/^(BP|SE|SW|PE|PW|STC|PTC)(?:\d|$)/i.test(leg.route || leg.routeShortName || leg.from?.stopCode || ""));
+}
+
 export default async function handler(req, res) {
   if (limited(req, res, 30)) return; // routing is the expensive call
   const parse = (v) => String(v || "").split(",").map(Number);
@@ -95,20 +102,23 @@ export default async function handler(req, res) {
   try {
     const fewer = req.query.pref === "fewer";
     const busOnly = req.query.only === "bus";
+    const mrtOnly = req.query.only === "mrt";
+    const mixed = !busOnly && !mrtOnly;
     // OneMap answers 404 when nothing runs at that time (e.g. MRT closed after midnight): treat as "no routes"
     const none = (e) => { if (e.message === "OneMap 404") return []; throw e; };
     const bus = (n) => plan(from, to, { ...base, mode: "BUS", n }).catch(none);
-    const jobs = [busOnly ? bus(3) : plan(from, to, { ...base, mode: "TRANSIT", n: 3 }).catch(none)];
+    const jobs = [busOnly ? bus(3) : plan(from, to, { ...base, mode: mrtOnly ? "RAIL" : "TRANSIT", n: 3 }).catch(none)];
     // During a disruption, or when the user wants fewer transfers, also ask for bus-only
     // options: these often surface a direct bus the transit search skipped.
-    if (!busOnly && (avoid.length || fewer)) jobs.push(bus(2).catch(() => []));
+    if (mixed && (avoid.length || fewer)) jobs.push(bus(2).catch(() => []));
     let raw = (await Promise.all(jobs)).flat();
     // No bus + MRT route (usually the MRT has closed for the night): fall back to buses only
     let fallback = null;
-    if (!busOnly && !raw.length) {
+    if (mixed && !raw.length) {
       raw = await bus(3);
       if (raw.length) fallback = "bus";
     }
+    if (mrtOnly) raw = raw.filter(isMrtJourney);
     const results = raw.map((it) => shape(it, avoid));
 
     // de-duplicate identical leg sequences

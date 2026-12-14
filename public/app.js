@@ -11,7 +11,7 @@ const CROWD_TXT = { l: "Not crowded", m: "Moderately crowded", h: "Crowded" };
 const state = {
   from: null, to: null, here: null,
   when: "now",
-  only: "any",        // "bus" = bus-only routes in the planner
+  only: "any",        // any, bus or mrt
   avoid: [],          // MRT line prefixes currently disrupted
   rain: null,         // { raining, forecast, area }
   nearby: [],         // nearby stop objects
@@ -1462,7 +1462,7 @@ async function fetchRoutes(from, to, when = "now", time = null, only = "any") {
   if (time) qs.set("time", time);
   if (state.avoid.length) qs.set("avoid", state.avoid.join(","));
   if (prefs.fewer) qs.set("pref", "fewer");
-  if (only === "bus") qs.set("only", "bus");
+  if (only === "bus" || only === "mrt") qs.set("only", only);
   const d = await api(`/api/route?${qs}`);
   let its = [...(d.itineraries || [])];
   its.sort((a, b) => (a.affected - b.affected) ||
@@ -1488,6 +1488,10 @@ function transferWarnings(it) {
 function renderRoutes() {
   const out = $("routes");
   const { its, when, target, fallback, stale } = state.lastRoutes || {};
+  if (!its?.length && state.only === "mrt") {
+    out.innerHTML = `<p class="muted">No MRT-only route found for this time and walking distance. Try a different time or choose Bus + MRT.</p>`;
+    return;
+  }
   if (!its?.length) return (out.innerHTML =
     `<p class="muted">No routes at this time. Buses and MRT may have stopped for the night. Try "Leave at" a later time, or a nearby landmark.</p>`);
   out.innerHTML = stale ? `<p class="stale">Offline. these are the routes saved at ${sgTime(stale)}.</p>` : "";
@@ -2191,11 +2195,11 @@ function updateDepartureHints() {
 function renderJourneys() {
   const saved = favs.journeys || [];
   $("journeyList").innerHTML = saved.map((j,i) =>
-    `<div class="journey"><button data-trip="${i}"><b>${esc(j.to.name)}</b><small>From ${esc(j.from?.name || "current location")} · ${j.only === "bus" ? "Bus only" : "Bus + MRT"}</small></button>
+    `<div class="journey"><button data-trip="${i}"><b>${esc(j.to.name)}</b><small>From ${esc(j.from?.name || "current location")} · ${j.only === "bus" ? "Bus only" : j.only === "mrt" ? "MRT only" : "Bus + MRT"}</small></button>
       <button data-remove="${i}" aria-label="Remove trip to ${esc(j.to.name)}">×</button></div>`).join("");
   $("journeyEmpty").hidden = !!saved.length;
   $("quickTrips").innerHTML = saved.map((j,i) =>
-    `<button class="chip" data-trip="${i}" title="From ${esc(j.from?.name || "current location")}">★ ${esc(j.to.name)} <small>${j.only === "bus" ? "Bus" : "Mixed"}</small></button>`).join("");
+    `<button class="chip" data-trip="${i}" title="From ${esc(j.from?.name || "current location")}">★ ${esc(j.to.name)} <small>${j.only === "bus" ? "Bus" : j.only === "mrt" ? "MRT" : "Mixed"}</small></button>`).join("");
   $("quickTrips").hidden = !saved.length;
 }
 

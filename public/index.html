@@ -20,6 +20,8 @@
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script defer src="/connections.js"></script>
 <script defer src="/app.js"></script>
+<script defer src="/languages.js"></script>
+<script defer src="/roads.js"></script>
 <script defer src="/focus.js"></script>
 <script type="module" src="/notify.mjs"></script>
 <!-- Vercel Web Analytics: turn it on in the Vercel dashboard (Analytics tab); harmless if off -->
@@ -867,12 +869,43 @@
   #focusView #focusTest{font-size:15px}
   #focusAlerts[open] ~ #alarmMessage:not(:empty){padding:12px;border-radius:12px;background:#153b4c}
 </style>
+<style>
+.topTools,.roadTools,#roads summary{display:flex;align-items:center;gap:9px}
+.langChoice{position:relative;border-radius:20px;padding:8px 10px;background:#ffffff24;color:white;font-size:13px}
+.langChoice:focus-within{outline:2px solid white}
+#locale{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+@media(max-width:360px){header.hero .wordmark{font-size:19px;gap:4px}.topTools{gap:4px}.langChoice{padding:9px 6px}}
+#roads{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:0 13px}
+#roads summary{cursor:pointer;list-style:none;min-height:64px;padding:10px 0}
+#roads summary::-webkit-details-marker{display:none}
+#roads summary:after{content:"⌄";margin-left:auto;font-size:22px}
+#roads[open] summary:after{transform:rotate(180deg)}
+.roadIcon{background:var(--chip);border-radius:13px;font-size:19px;padding:9px}
+#roads[data-jam=true] .roadIcon{background:#ffb45445}
+#roads small{display:block;color:var(--muted);line-height:1.4;font-size:13px}
+#roadLead{margin-top:3px;display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.roadTools{justify-content:space-between;margin-bottom:9px}
+#roadQuery{width:100%;background:var(--chip);color:var(--ink);padding:10px;border-radius:12px;border:1px solid var(--line);font-size:16px}
+#roadItems{max-height:48vh;overflow:auto;margin:8px 0}
+#roadItems article{padding:12px 2px;line-height:1.45;font-size:14px;border-top:1px solid var(--line)}
+#roadItems a{color:var(--accent);display:inline-block;padding:6px 0;font-weight:700}
+html:not(:lang(en)) .tabbar button{font-size:11px;min-width:0;padding-inline:1px;overflow-wrap:anywhere}
+html:not(:lang(en)) .seg button{min-width:0;overflow-wrap:anywhere;line-height:1.35}
+html:lang(ta) .tabbar button span{letter-spacing:-.04em}
+html:lang(ta) .seg button,html:lang(ta) .tabbar button{font-size:11px}
+html:not(:lang(en)) .greet{max-width:70%;line-height:1.45}
+html:not(:lang(en)) .btn{white-space:normal;height:auto;line-height:1.4}
+</style>
 </head>
 <body>
 <main>
   <header class="hero">
     <h1 class="wordmark"><span class="plate" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="2" width="18" height="19" rx="6"/><path d="M7 20v3m10-3v3" stroke="currentColor" stroke-width="3"/><rect x="6" y="7" width="12" height="7" rx="2" fill="white"/><path stroke="white" stroke-width="2" d="M9 5h6M6 17h3m6 0h3"/></svg></span>CanGo<span class="wm-sg">SG</span></h1>
-    <span class="clock" id="clock" aria-hidden="true"></span>
+    <div class="topTools"><label class="langChoice"><span aria-hidden="true">🌐 <b id="localeCode">EN</b> ▾</span>
+      <select id="locale" aria-label="Language / 语言 / Bahasa / மொழி">
+        <option value="en" lang="en">English</option><option value="zh-Hans" lang="zh-Hans">简体中文</option>
+        <option value="ms" lang="ms">Bahasa Melayu</option><option value="ta" lang="ta">தமிழ்</option>
+      </select></label><span class="clock" id="clock" aria-hidden="true"></span></div>
     <svg class="skyline" aria-hidden="true" viewBox="0 0 220 80">
       <circle cx="159" cy="33" r="23" fill="#ffd378"/>
       <path fill="#8bddd0" opacity=".5" d="M0 76v-18h16V39h12V28h9v30h8V45h13v-25h16v30h11V22h7V12h10v50h22V47h18v16h21V42h17v8h14V30h12v-8h14v54z"/>
@@ -906,6 +939,12 @@
       <span><b>Departure alerts</b><small>Get a reminder based on your walk to the stop</small></span><span aria-hidden="true">›</span>
     </button>
     <div id="quickTrips" hidden></div>
+    <details id="roads">
+      <summary><span class="roadIcon" aria-hidden="true">🚦</span><span><b>Traffic updates</b><small id="roadLead">Checking traffic…</small></span></summary>
+      <div class="roadTools"><small id="roadTime"></small><button class="chip" id="roadRefresh">Refresh</button></div>
+      <input type="search" id="roadQuery" placeholder="Search roads or areas" aria-label="Search roads or areas">
+      <div id="roadItems"></div>
+    </details>
     <section id="commute" hidden aria-labelledby="commuteTitle">
       <h2 id="commuteTitle">My commute</h2>
       <div id="commuteCard"></div>

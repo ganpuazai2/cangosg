@@ -1095,11 +1095,16 @@ function mapShowPin(leg) {
 
 // ================= traffic =================
 // Road incidents from LTA, refreshed at most every 2 minutes. Fails quietly without an LTA key.
-let traffic = { at: 0, list: [] };
+let traffic = { at: 0, list: [] }, trafficRequest;
 async function loadTraffic() {
   if (Date.now() - traffic.at < 120000) return traffic.list;
-  try { traffic = { at: Date.now(), list: (await api("/api/traffic")).incidents || [] }; }
-  catch { traffic = { at: Date.now(), list: [] }; }
+  if (!trafficRequest) trafficRequest = api("/api/traffic").then(data => {
+    if (!Array.isArray(data.incidents)) throw new Error("Traffic unavailable");
+    traffic = { at: Date.now(), list: data.incidents, reported: data.asOf };
+  }).catch(() => {
+    traffic = { at: Date.now(), list: [], unavailable: true };
+  }).finally(() => { trafficRequest = null; });
+  await trafficRequest;
   return traffic.list;
 }
 // Incidents within ~150 m of a bus leg's path. MRT legs aren't affected by road traffic.

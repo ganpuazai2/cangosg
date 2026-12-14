@@ -2,6 +2,22 @@
 
 Plain-language record of every change to the app, newest first.
 
+## 2026-12-14
+
+### Planning and connections
+- Added MRT-only routes and saved journeys that remember the selected transport mode.
+- Grouped duplicate destination pins while keeping different locations and explicit postal code searches distinct.
+- Added Focus mode, personal walk times, spare time settings and estimated bus connections. Frequent commuters can opt into journey shortcuts.
+
+### Notifications
+- Added one-off and weekday departure reminders, a test notification and an option to keep alerts on screen.
+- Added background transfer and alighting reminders based on the selected trip estimate. See [alert timing and limitations](docs/departure-alerts.md).
+
+### Traffic and accessibility
+- Added rotating LTA traffic advisories, road sign messages, slow-road estimates and route comparisons. The bulletin stays below MRT status across tabs and shows the feed time.
+- Added Simplified Chinese, Malay and Tamil alongside English for core screens and trip reminders.
+- Added optional festive animations to the Singapore skyline.
+
 ## 2026-10-29
 
 ### Repo tidy-up

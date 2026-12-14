@@ -1,54 +1,41 @@
-# CanGo SG 🚌
+# CanGo SG
 
-**The fastest way to check Singapore bus times with one hand.** Live arrivals, trip planning, MRT alerts and a live bus map, in a friendly app you can install on your phone. No ads.
+**Can I catch this bus if I leave now?** CanGo SG combines Singapore bus arrivals with your walk to the stop and the extra time you want to spare. Plan a trip by bus or MRT, check traffic along the way and get a reminder when it's time to leave.
 
-**Try it:** https://cangosg.vercel.app
+[Open CanGo SG](https://cangosg.vercel.app/) &middot; [What's new](CHANGELOG.md) &middot; [How alerts work](docs/departure-alerts.md)
 
 <p>
-  <img src="docs/screenshots/home.png" width="200" alt="Home: your nearest stop with big live countdowns">
-  <img src="docs/screenshots/stop.png" width="200" alt="Bus stop sheet with the full arrival board">
-  <img src="docs/screenshots/map.png" width="200" alt="Live map with buses gliding towards the stop">
-  <img src="docs/screenshots/home-dark.png" width="200" alt="Home in dark mode">
+  <img src="docs/screenshots/commute.png" width="23%" alt="Home with the festive Singapore skyline, MRT status and a traffic advisory">
+  <img src="docs/screenshots/bishan.png" width="23%" alt="Bishan Station bus arrivals, approaching buses and Focus mode">
+  <img src="docs/screenshots/planner.png" width="23%" alt="Trip planner with Bus + MRT, Bus only and MRT only choices">
+  <img src="docs/screenshots/alerts.png" width="23%" alt="Departure alert example for bus 156 with a four-minute walk">
 </p>
 
-<sub>Screenshots use demo bus times.</sub>
+*Captured on 14 December 2026. Traffic and arrivals reflect that moment. The departure alert shows an example.*
 
-> The code is public so you can see what I'm building. It is **not** open source: all rights reserved (see [`LICENSE`](LICENSE)).
+## Try a commute
 
-## Why another bus app?
-The most common complaints about Singapore bus apps are wrong timings, intrusive ads, slow or cluttered screens, and clumsy favourites. CanGo SG is built around fixing those:
+1. **Find a stop.** Search for `53231` to open Bishan Station without sharing your location. Check which buses are approaching, then pin a service or save the stop.
+2. **Decide when to leave.** Open **Focus mode**, pick a bus and set your walk time. Add 1, 3 or 5 minutes of spare time. The countdown pauses when predictions are unreliable or out of date.
+3. **Plan the whole trip.** Open **Where to?** and choose **Bus + MRT**, **Bus only** or **MRT only**. Compare the planned connection with the bus you could catch after walking or transferring. Rail times are estimates.
+4. **Save the journey.** Reopen it from Home or Favourites with your transport preference intact. You can also opt into shortcuts for repeat trips.
 
-- **Honest timings.** If a bus's ETA jumps or doesn't match its GPS, it shows a range ("~4–7m") and an *unstable* tag instead of a falsely precise number. A banner appears when LTA's timing feed looks down. Every board shows a live "Updated 12s ago" dot.
-- **Readable in under 2 seconds.** Huge LED-style countdowns, green when the bus is ≤ 2 min away, plus bus type (single, double, bendy) and crowding.
-- **One-handed.** Bottom tab bar, a "Where to?" button in thumb reach, bottom sheets and swipe gestures. Nothing important in the top corners.
-- **Accessible.** Crowding uses shape *and* colour (● seats, ◐ standing, ■ full) for colourblind users. Larger text option, wheelchair-accessible bus marking, reduced-motion support, light and dark mode.
-- **No ads.** Ever, in the free version.
+## Alerts while you travel
 
-## Features
-**Home: "Your buses now"**
-- Your nearest stop first, then the stops you've saved, as big live countdown boards
-- Swipe a bus ← for a 🔔 reminder, → to 📌 pin it (or press and hold the bus number). Pinned buses show first
-- "Go now 🏃" when it's time to walk to the stop
+| Alert | What to expect |
+| --- | --- |
+| Departure | Set a one-off or weekday reminder. Aim for a heads-up about five minutes before leaving and another when it's time to go. |
+| Transfer and alighting | In Ride mode, enable trip alerts for reminders about two minutes before estimated transfers and your final transit stop. |
+| Alert while open | Keep Focus visible for an on-screen reminder without a push subscription. |
 
-**Stops and map**
-- Tap any stop for a bottom sheet with the full arrival board and an approach strip of buses heading your way
-- Live map with buses that glide towards the stop between updates. Tap a bus for "3 min · seats available · double deck"
+Background alerts require notification permission and a supported device. On iPhone, add CanGo SG to your Home Screen and open it there. You can send a test from **Departure alerts**. Delivery timing depends on the device and network. Trip reminders use the journey estimate when you enable them and do not track your GPS in the background.
 
-**Trip planner ("Where to?")**
-- Bus + MRT or bus-only routes, with Now / Leave at / Arrive by and a one-tap "📍 Here" for your current location
-- MRT strip-map steps in official line colours, fares, crowd levels and a crowd forecast for train legs
-- Tap a part of the route on the map to highlight it. Traffic incident warnings on bus legs
-- Disruption mode puts routes that avoid a broken MRT line first. Rain mode prefers less walking
+## Around Singapore
 
-**On the move**
-- **Ride mode:** follows your trip step by step and buzzes "get off at the next stop"
-- **Reminders:** "buzz me when bus 969 is 2 min away"
-- **My commute:** save Home and Work for a one-tap best route and leave time
-
-**Personal**
-- Favourites you can reorder and nickname ("Home stop"), saved places, trip history with monthly stats
-- Accent colours (Teal, Orchid, Marina, Sunset), friendly copy and little Singapore illustrations
-- Installable (PWA), opens instantly, works offline with the last saved timings
+- **Traffic and rail.** Browse LTA incident reports and road sign messages below MRT status. Check the feed time, open a report on the map and compare potential delays on a route.
+- **Live boards.** Check crowding, bus type and accessibility. Unstable arrival estimates can appear as a range. Previously saved timings may be visible offline.
+- **Language and display.** Core commuter screens support English, Simplified Chinese, Malay and Tamil. Choose light or dark mode, larger text and optional festive skyline animations.
+- **Installable and ad-free.** Use CanGo SG in your browser or add it to your phone's Home Screen.
 
 ## Built with
 - Plain HTML, CSS and JavaScript: no framework, fast to load
@@ -57,14 +44,13 @@ The most common complaints about Singapore bus apps are wrong timings, intrusive
 - Data from [LTA DataMall](https://datamall.lta.gov.sg/) (bus arrivals, stops, MRT alerts, crowding, traffic), OneMap (search and routing) and data.gov.sg (weather)
 - Built with help from Claude (Anthropic)
 
-## Project layout
-```
-public/        the app: index.html (page + styles), app.js, sw.js (offline), icons
-api/           serverless functions: arrivals, route, search, alerts, traffic, crowd, weather…
-scripts/       build-stops.mjs (bus stop list, built on deploy), local-server.mjs (local preview)
-docs/          screenshots
-CHANGELOG.md   every change, in plain language
-```
 
-## Progress
-See [`CHANGELOG.md`](CHANGELOG.md) for everything built so far. Next up: a native app with Expo (lock-screen countdowns, widgets, alerts with the phone locked).
+## Explore the project
+
+- [Commuter preview and calculation notes](docs/commuter-preview.md)
+- [Departure and journey notifications](docs/departure-alerts.md)
+- [Release history](CHANGELOG.md)
+
+The app lives in `public/`, the serverless functions in `api/` and the automated checks in `scripts/`.
+
+> The code is public so you can see what I'm building. It is **not** open source: all rights reserved (see [`LICENSE`](LICENSE)).

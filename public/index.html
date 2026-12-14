@@ -20,6 +20,7 @@
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script defer src="/connections.js"></script>
 <script defer src="/app.js"></script>
+<script defer src="/festive.js"></script>
 <script defer src="/languages.js"></script>
 <script defer src="/commute.js"></script>
 <script defer src="/roads.js"></script>
@@ -713,7 +714,7 @@
 
   /* Singapore commuter dashboard */
   header.hero {background:linear-gradient(115deg,color-mix(in srgb,var(--hero-a) 75%,#052433),var(--hero-a));border-radius:0 0 24px 24px;padding:calc(17px + env(safe-area-inset-top)) 20px 20px;row-gap:12px}
-  header.hero .skyline{position:absolute;bottom:0;right:0;width:49%;z-index:0}
+  header.hero .skyline{position:absolute;bottom:0;right:0;width:49%;max-width:212px;z-index:0;pointer-events:none}
   .train{animation:crossing 14s ease-in-out infinite}
   @keyframes crossing{0%,18%{transform:translateX(0)}65%{transform:translateX(225px)}65.1%{transform:translateX(-80px)}100%{transform:translateX(0)}}
   header.hero .clock{font:700 16px var(--ui);letter-spacing:.04em;color:white;text-shadow:none;font-variant-numeric:tabular-nums}
@@ -937,6 +938,23 @@ html:not(:lang(en)) .btn{white-space:normal;height:auto;line-height:1.4}
 .ride-reminders{margin:10px 0;color:var(--panel-muted)}
 #ridePush{min-height:42px;background:var(--led);color:#082a25;border:0}
 .ride-reminders small{font-size:13px}
+header.hero .santa{display:none;position:absolute;left:14px;top:calc(4px + env(safe-area-inset-top));width:34px;transform:rotate(-14deg);pointer-events:none;z-index:2}
+header.hero[data-season="christmas"] .santa{display:block}
+#celebration{pointer-events:none}
+.seasonChoice{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:8px 2px}
+#festival{min-height:44px;max-width:100%;background:var(--chip);color:var(--ink);border:1px solid var(--line);border-radius:12px;font:inherit;padding:6px 10px}
+@media(prefers-reduced-motion:no-preference){
+  .drift{animation:snowfall 8s linear infinite;cy:0}
+  .shimmer{animation:glimmer 3.4s ease-in-out infinite alternate}
+  .sway{animation:lanternSway 5.2s ease-in-out infinite alternate;transform-origin:0 0}
+  .sparkBurst{animation:celebrate 5s ease-out infinite;transform-origin:0 0}
+  .flame{animation:glow 1.6s ease-in-out infinite alternate}
+  @keyframes snowfall{0%{opacity:0;transform:translate(-5px,0)}20%{opacity:.9}55%{transform:translate(4px,38px)}100%{opacity:0;transform:translate(-1px,70px)}}
+  @keyframes glimmer{from{opacity:.55}to{opacity:1}}
+  @keyframes lanternSway{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
+  @keyframes celebrate{0%,100%{opacity:0;transform:scale(.1)}9%{opacity:1}31%{opacity:.85;transform:scale(.91)}54%,99%{opacity:0;transform:translateY(4px) scale(1.08)}}
+  @keyframes glow{from{transform:scale(.92,.88) rotate(-6deg)}to{transform:scale(1,1.04) rotate(7deg)}}
+}
 </style></head>
 <body>
 <main>
@@ -947,6 +965,11 @@ html:not(:lang(en)) .btn{white-space:normal;height:auto;line-height:1.4}
         <option value="en" lang="en">English</option><option value="zh-Hans" lang="zh-Hans">简体中文</option>
         <option value="ms" lang="ms">Bahasa Melayu</option><option value="ta" lang="ta">தமிழ்</option>
       </select></label><span class="clock" id="clock" aria-hidden="true"></span></div>
+    <svg class="santa" aria-hidden="true" viewBox="0 0 40 26">
+      <path d="M3 20Q6-1 20 3Q28 4 35 13L24 10L27 19Z" fill="#ef4946"/>
+      <path d="M7 15Q11 5 19 5" fill="none" stroke="#ff8272" stroke-width="2"/>
+      <rect x="1" y="16" width="29" height="7" rx="3.5" fill="#fff9ed"/><circle cx="35" cy="14" r="4.5" fill="#fff9ed"/>
+    </svg>
     <svg class="skyline" aria-hidden="true" viewBox="0 0 220 80">
       <circle cx="159" cy="33" r="23" fill="#ffd378"/>
       <path fill="#8bddd0" opacity=".5" d="M0 76v-18h16V39h12V28h9v30h8V45h13v-25h16v30h11V22h7V12h10v50h22V47h18v16h21V42h17v8h14V30h12v-8h14v54z"/>
@@ -954,6 +977,7 @@ html:not(:lang(en)) .btn{white-space:normal;height:auto;line-height:1.4}
       <path fill="#09515c" d="M101 72l9-41h9l-3 41h6l9-41h9l-2 41h6l8-41h10v41zM99 26l73-2-9 9h-55z"/>
       <path stroke="#b8efe0" stroke-width="3" d="M0 70h220"/>
       <path stroke="#083c45" stroke-width="6" d="M15 72v8m63-8v8m63-8v8m63-8v8"/>
+      <g id="celebration"></g>
       <g class="train"><rect x="3" y="56" width="73" height="12" rx="6" fill="white"/><path d="M8 62h61" stroke="#164e62" stroke-width="5" stroke-dasharray="8 3"/><path d="M4 66h70" stroke="#fd8163" stroke-width="2"/></g>
     </svg>
     <p class="greet"><b id="greetTxt">Hello</b><span id="greetSub"></span></p>
@@ -1072,6 +1096,14 @@ html:not(:lang(en)) .btn{white-space:normal;height:auto;line-height:1.4}
   <div class="view" data-view="profile" hidden>
     <h2 class="vh">Profile &amp; settings</h2>
     <div class="card prof-card">
+      <label class="seasonChoice"><b>Festive skyline</b>
+        <select id="festival">
+          <option value="auto">Automatic</option><option value="christmas">Christmas</option>
+          <option value="newyear">New Year</option><option value="lunar">Chinese New Year</option>
+          <option value="raya">Hari Raya Puasa</option><option value="national">National Day</option>
+          <option value="deepavali">Deepavali</option><option value="off">Off</option>
+        </select>
+      </label>
       <h3 class="sub-h">Accent colour</h3>
       <div class="themes" role="radiogroup" aria-label="Accent colour">
         <button role="radio" data-theme="teal" aria-checked="true"><i></i>Teal</button>

@@ -208,6 +208,14 @@ Fire|火灾|Kebakaran|தீ
 Weather|天气|Cuaca|வானிலை
 Plant Failure|设备故障|Kerosakan peralatan|கருவிக் கோளாறு
 Reverse Flow|逆向通行|Aliran songsang|எதிர்த் திசை போக்குவரத்து`);
+  add(`Festive skyline|节日天际线|Hiasan perayaan|விழாக்கால அலங்காரம்
+Automatic|自动|Automatik|தானியங்கி
+Christmas|圣诞节|Krismas|கிறிஸ்துமஸ்
+New Year|元旦|Tahun Baharu|புத்தாண்டு
+Chinese New Year|农历新年|Tahun Baharu Cina|சீனப் புத்தாண்டு
+Hari Raya Puasa|开斋节|Hari Raya Puasa|நோன்புப் பெருநாள்
+National Day|国庆日|Hari Kebangsaan|தேசிய நாள்
+Deepavali|屠妖节|Deepavali|தீபாவளி`);
   function translate(value) {
     if (!index || !value) return value;
     const key=value.replace(/\s+/g," ").trim();

@@ -18,7 +18,10 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700;800&family=Doto:wght@700;900&display=swap" />
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script defer src="/connections.js"></script>
 <script defer src="/app.js"></script>
+<script defer src="/focus.js"></script>
+<script type="module" src="/notify.mjs"></script>
 <!-- Vercel Web Analytics: turn it on in the Vercel dashboard (Analytics tab); harmless if off -->
 <script defer src="/_vercel/insights/script.js"></script>
 <style>
@@ -460,7 +463,7 @@
   @keyframes toast { 0% { opacity: 0; transform: translate(-50%, 16px); } 12%, 85% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 8px); } }
   @media (prefers-reduced-motion: reduce) { .toast { animation: none; opacity: 1; } .skel i { animation: none; } }
 
-  /* ---------- "Your buses now": big glanceable stop cards ---------- */
+  /* ---------- "Live arrivals": big glanceable stop cards ---------- */
   [data-sec="home"] { --mk: var(--sun); }
   #homeList { display: flex; flex-direction: column; gap: 12px; }
   .glance { position: relative; background: var(--panel); color: var(--panel-ink); border-radius: 20px; padding: 14px 14px 10px;
@@ -702,13 +705,182 @@
     *, *::before, *::after { animation: none !important; transition: none !important; }
     .route-line { stroke-dashoffset: 0; }
   }
+
+  /* Singapore commuter dashboard */
+  header.hero {background:linear-gradient(115deg,color-mix(in srgb,var(--hero-a) 75%,#052433),var(--hero-a));border-radius:0 0 24px 24px;padding:calc(17px + env(safe-area-inset-top)) 20px 20px;row-gap:12px}
+  header.hero .skyline{position:absolute;bottom:0;right:0;width:49%;z-index:0}
+  .train{animation:crossing 14s ease-in-out infinite}
+  @keyframes crossing{0%,18%{transform:translateX(0)}65%{transform:translateX(225px)}65.1%{transform:translateX(-80px)}100%{transform:translateX(0)}}
+  header.hero .clock{font:700 16px var(--ui);letter-spacing:.04em;color:white;text-shadow:none;font-variant-numeric:tabular-nums}
+  .greet{display:grid;gap:2px;width:54%;font-size:13px}
+  .greet b{font-size:19px;letter-spacing:-.03em}
+  header.hero .plate{display:grid;place-items:center}
+  .banner{padding:7px 12px;align-items:center;font-size:14px;border-radius:14px}
+  #finder{position:relative}
+  #stopQuery{padding:15px 42px 15px 46px;font-size:16px;box-shadow:0 5px 18px #002e4010;border-radius:17px}
+  #finder svg{position:absolute;top:16px;left:16px;width:21px;color:var(--accent)}
+  #clearQuery{position:absolute;top:4px;right:6px;border:none;background:none;color:var(--muted);width:44px;height:44px;font-size:23px}
+  #stopMatches{background:var(--card);padding:8px 12px;border:1px solid var(--line);border-radius:16px;margin-top:5px;max-height:min(42dvh,350px);overflow:auto;overscroll-behavior:contain}
+  #stopMatches button,.journey button{display:flex;align-items:center;gap:12px;width:100%;background:none;color:var(--ink);border:0;text-align:left;min-height:48px;padding:10px 4px;font-size:16px}
+  #stopMatches button+button,.journey+.journey{border-top:1px solid var(--line)}
+  #stopMatches button:hover,.journey button:hover{background:var(--chip)}
+  #stopMatches span{font:700 14px monospace;letter-spacing:.04em;padding:6px;border-radius:8px;color:var(--accent-ink);background:var(--accent)}
+  #stopMatches b{flex:1}
+  #stopMatches small,.journey small{display:block;color:var(--muted);font-weight:400}
+  #homeAsk{box-shadow:0 10px 34px #092a3d0d;padding:14px 18px;gap:14px}
+  #homeAsk b{font-size:22px;letter-spacing:-.03em}
+  #homeAsk .muted{display:inline-block;color:var(--muted);font-size:15px;max-width:32ch;margin-top:5px}
+  #sampleStops,#quickTrips{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:14px}
+  #sampleStops{flex-wrap:wrap;justify-content:center}
+  #sampleStops button{border:0;padding:10px 11px;font:700 14px var(--ui);color:var(--accent);background:var(--chip);border-radius:12px}
+  #quickTrips{overflow-x:auto;scrollbar-width:none}
+  #quickTrips button{white-space:nowrap;flex-shrink:0}
+  #quickTrips small{color:var(--muted)}
+  .journey{display:flex;background:var(--card);border-radius:14px;padding-left:10px}
+  .journey button:first-child{display:grid;gap:2px}
+  .journey button[data-remove]{width:48px;justify-content:center;font-size:22px}
+  #saveJourney{margin:8px 0;color:var(--accent)}
+  #saveJourney[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+  #rideSteps{font-size:13px;font-weight:700;margin-bottom:8px;padding-bottom:5px;background:linear-gradient(to right,var(--rc) var(--done),var(--panel-line) 0) bottom/100% 3px no-repeat}
+  #homeList .glance{--panel:#102331;--panel-2:#203949;--panel-muted:#b0c4d1;--panel-line:#2d4657;background:linear-gradient(152deg,#173443,#0a1925 72%);box-shadow:0 10px 28px #061d3221}
+  .g-head b{font-size:22px;letter-spacing:-.025em}
+  .g-head .code{margin-right:7px}
+  .g-row{background:none;grid-template-areas:"no big more" "no big hint" "track track track";grid-template-columns:86px minmax(66px,auto) 1fr;column-gap:8px}
+  .g-id{align-self:center}
+  .g-big,.g-more{font-family:var(--ui);font-variant-numeric:tabular-nums;text-shadow:none}
+  .g-big{font-size:clamp(29px,9vw,40px);letter-spacing:-.045em;color:#fff}
+  .g-big.soon,.g-big.arr{color:#68efbe}
+  .g-more,.g-row.shaky .g-more{justify-content:flex-end;font-size:17px;gap:8px;padding:0;color:#cedee8}
+  .g-go,.g-row .tag.unstable{grid-area:hint;justify-self:end;font-size:12px;animation:none;padding:5px 8px;white-space:nowrap}
+  .g-meta{font-size:12px}
+  .g-track{margin-top:4px}
+  .where{gap:10px}
+  .tabbar button[aria-current=page]::before{width:60px}
+  @media(max-width:365px){.g-row{grid-template-columns:74px minmax(54px,auto) 1fr;gap:4px}.g-go{font-size:11px;padding:4px}.g-meta{font-size:11px}.g-no{font-size:17px}.g-more{font-size:15px}.greet b{font-size:17px}}
+  @media(prefers-reduced-motion:reduce){.train{animation:none}}
+  #bufferChoices{padding:12px 0;font-size:15px}
+  #bufferChoices div{display:flex;gap:6px;margin:7px 0}
+  #bufferChoices button{flex:1;color:var(--ink);background:var(--chip);border:0;border-radius:12px;min-height:44px;font-weight:700}
+  #bufferChoices button[aria-pressed=true]{color:var(--accent-ink);background:var(--accent)}
+  #bufferChoices small{display:block;color:var(--muted);font-size:14px}
+  .connect{margin:8px 0 12px;padding:12px;border-radius:14px;background:color-mix(in srgb,var(--accent) 8%,var(--card));font-size:15px}
+  .connect b,.connect small{display:block}
+  .connect small{font-size:14px;color:var(--muted);line-height:1.4;margin-top:4px}
+  .connect .tight{border-left:3px solid #e78a38;padding-left:9px}
+  .connect div+div{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
+  .route:not(.selected) .connect,.connect:empty{display:none}
+  .g-more:not(:empty)::before{content:"Then";font:500 11px var(--ui);color:var(--panel-muted)}
+  @media(max-width:370px){.g-more:not(:empty)::before{display:none}}
+  .walk-editor{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px;margin:14px 0;font-weight:700}
+  .walk-editor small{grid-column:1/-1;color:var(--muted);font-weight:400}
+  #walkTime{background:var(--chip);color:var(--ink);font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px}
+  .connect .outcome{margin-top:10px;color:var(--ink);font-size:15px}
+  .g-go.tight{background:#ffd683;color:#422200}
+  .g-go{cursor:pointer}
+  .connect [data-source]{display:inline-block;padding:2px 6px;font-size:12px;border-radius:6px;background:var(--card);font-weight:700}
+  .connect [data-source=live]{color:var(--ok)}
+  .g-more span{font-variant-numeric:tabular-nums}
+  #remindSheet .sheet-card{overflow-y:auto}
+  #focusStop,#focusFromTime{flex:none;min-height:44px;padding:10px;margin-bottom:8px}
+  .focus-open{position:absolute;top:9px;right:54px;color:#a0f4df;background:#123e46;border:1px solid #377078;border-radius:22px;min-height:40px;padding:0 11px;font-size:14px;font-weight:700}
+  .g-head .g-badge{margin-bottom:16px}
+  body:has(#focusView[open]){overflow:hidden}
+  #focusView{--signal:#71f1c1;box-sizing:border-box;inset:0;margin:0;padding:0;max-width:none;max-height:none;width:100%;height:100vh;height:100dvh;border:none;overflow:auto;background:radial-gradient(ellipse at 50% 36%,#144651 0,#0a2636 46%,#071823 90%);color:#f2fcfb;color-scheme:dark;overscroll-behavior:contain}
+  #focusView[data-phase=go]{--signal:#ffe299}
+  #focusView[data-phase=pause]{--signal:#c4dae4}
+  .focus-inner{max-width:476px;min-height:100%;margin:auto;display:flex;flex-direction:column;justify-content:center;gap:clamp(12px,2.3dvh,25px);padding:calc(15px + env(safe-area-inset-top)) 20px calc(22px + env(safe-area-inset-bottom))}
+  #focusView button,#focusView select{border:1px solid #41636e;background:#163745;color:#f0fafb;padding:9px 14px;font-size:16px;min-height:44px;border-radius:14px;font-weight:700}
+  #focusView button:focus-visible,#focusView select:focus-visible{outline:3px solid #fbd782;outline-offset:2px}
+  .focus-head,.focus-foot{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  #focusTitle{color:var(--signal);font-size:17px}
+  .focus-stop h2{font-size:clamp(23px,6vw,31px);margin:0 0 3px;line-height:1.15;overflow-wrap:anywhere}
+  .focus-stop span,.focus-foot span,.focus-options label,.focus-inner>small{font-size:14px;color:#b8d1dc}
+  #focusServices{display:flex;gap:8px;overflow-x:auto;padding:4px;min-height:52px;scrollbar-width:thin;scrollbar-color:#568086 transparent}
+  #focusServices button{flex:none;min-width:56px}
+  #focusServices button[aria-pressed=true]{background:#71f1c1;border-color:#71f1c1;color:#073432}
+  .focus-orbit{position:relative;align-self:center;width:min(82vw,40dvh,350px);min-width:215px;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;container-type:inline-size}
+  .focus-orbit svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);pointer-events:none;fill:none;stroke:#254b57;stroke-width:6}
+  #focusArc{stroke:var(--signal);stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .7s linear}
+  #focusService{font-weight:800;color:var(--signal);font-size:6cqi}
+  #focusLabel{font-size:7cqi}
+  #focusClock{font:800 24cqi/1.1 var(--ui);letter-spacing:-.055em;font-variant-numeric:tabular-nums;color:var(--signal)}
+  #focusLeave{color:#d9f3ff;font-size:5cqi}
+  #focusNote{text-align:center;line-height:1.45;min-height:3em;font-size:16px}
+  .focus-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .focus-options select{display:block;width:100%;margin-top:6px}
+  #focusRefresh{white-space:nowrap}
+  .focus-inner>small{text-align:center}
+  @media(max-width:360px){.focus-inner{padding-inline:14px}.focus-open{right:45px;padding:0 8px;font-size:13px}.g-badge{font-size:10px}}
+  @media(prefers-reduced-motion:reduce){#focusArc{transition:none}}
+  @media(max-height:750px){
+    .focus-inner{gap:9px;padding-block:calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-bottom))}
+    .focus-orbit{width:min(70vw,34dvh);min-width:184px}
+    .focus-stop h2{font-size:21px}
+    #focusNote{font-size:14px;min-height:2.8em}
+    .focus-inner>small{font-size:12px}
+  }
+  #focusView .focus-inner button[aria-pressed=true]{color:#073432;background:#71f1c1}
+  #focusClock{font-family:system-ui,sans-serif;font-weight:750;letter-spacing:-.035em}
+  #focusAlerts{border:1px solid #41636e;background:#102f40;border-radius:16px;padding:0 14px}
+  #focusAlerts summary{cursor:pointer;line-height:46px;font-size:16px;font-weight:750}
+  #alarmState{float:right;color:#81f7ca}
+  #focusAlerts p,#alarmMessage{font-size:14px;color:#d2e5ee;line-height:1.4}
+  #alarmMessage:empty{display:none}
+  #focusAlerts label{display:block;margin:10px 0}
+  #focusAlerts select,#alarmTime{margin:5px 0;width:100%;background:#173949;color:white;border-radius:10px;padding:10px;min-height:44px}
+  #focusAlerts button{width:100%;margin:0 0 10px}
+  #focusAlerts #enableAlarm,#focusAlerts #enableAlarm[hidden] ~ #localAlarm{background:#78f1c1;color:#072b25}
+  #focusAlerts #cancelAlarm{color:#ffcbad}
+  #focusAlerts [hidden]{display:none}
+  #focusView:has(#focusAlerts[open]) .focus-orbit{display:none}
+  #focusView:has(#focusAlerts[open]) #focusNote{display:none}
+  #focusView:has(#focusAlerts[open]) .focus-inner{justify-content:flex-start}
+  #manageAlarm{justify-content:center;white-space:normal}
+  #alertHub{display:flex;align-items:center;gap:12px;text-align:left;border:1px solid color-mix(in srgb,var(--accent) 26%,var(--line));border-radius:18px;background:color-mix(in srgb,var(--accent) 7%,var(--card));padding:12px;color:var(--ink)}
+  #alertHub small{display:block;color:var(--muted);font-size:13px;line-height:1.3;margin-top:3px}
+  #alertHub>span:last-child{font-size:26px;color:var(--accent);margin-left:auto}
+  .alert-icon{display:grid;place-items:center;background:var(--accent);color:var(--accent-ink);width:42px;height:42px;border-radius:15px;flex-shrink:0}
+  #alertIntro{width:min(420px,94vw);max-height:92dvh;background:var(--card);color:var(--ink);border:0;border-radius:26px;padding:24px;overflow:auto}
+  #alertIntro::backdrop{background:#031820ad;backdrop-filter:blur(3px)}
+  #alertIntro #closeAlertIntro{position:absolute;right:6px;top:6px;z-index:2;display:grid;place-items:center;padding:0;background:var(--chip);border:0;border-radius:50%;font-size:22px;width:44px;height:44px;touch-action:manipulation}
+  #alertIntro #dismissAlerts{display:block;margin:8px auto -10px;background:transparent;border:0;color:var(--accent);min-height:44px;padding:6px 22px;font-size:15px;font-weight:700}
+  #alertIntro .alert-kicker{padding-right:10px}
+  #alertIntro h2{font-size:clamp(23px,6vw,30px);letter-spacing:-.035em;line-height:1.1;margin:14px 0}
+  #alertIntro p{font-size:15px;line-height:1.42}
+  #alertIntro .alert-kicker{font-size:11px;font-weight:800;letter-spacing:.07em;color:var(--accent);margin:0 24px 0 0}
+  #alertIntro .btn{width:100%;margin-bottom:9px}
+  #alertIntro>small{display:block;color:var(--muted);line-height:1.4}
+  #alertIntro #introStatus:not(:empty){color:var(--ink);font-weight:700;margin-bottom:10px}
+  .alert-demo{background:linear-gradient(125deg,#102a3e,#105055);padding:17px;border-radius:18px;display:grid;gap:4px;color:white}
+  .alert-demo b{font-size:22px}.alert-demo small{color:#85edd1;font-weight:800;font-size:12px}
+  .stop-shortcuts{display:flex;gap:8px;margin-bottom:8px}
+  .stop-shortcuts .btn{flex:1;padding:10px;margin-bottom:0!important}
+  #timeAlarm{width:100%;margin-bottom:8px}
+  body:has(#alertIntro[open]){overflow:hidden}
+  #homeAsk .illo{max-height:84px;overflow:hidden}
+  #homeAsk .illo svg{max-height:84px}
+  #homeAsk{gap:9px;padding-block:10px}
+  #alertHub[hidden]{display:none}
+  #alarmMessage:not(:empty){order:0;font-weight:650}
+  #focusAlerts[open] #alertHelp{margin-top:0}
+  #focusView #focusTest{font-size:15px}
+  #focusAlerts[open] ~ #alarmMessage:not(:empty){padding:12px;border-radius:12px;background:#153b4c}
 </style>
 </head>
 <body>
 <main>
   <header class="hero">
-    <h1 class="wordmark"><span class="plate" aria-hidden="true">🚌</span>CanGo<span class="wm-sg">SG</span></h1>
+    <h1 class="wordmark"><span class="plate" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="2" width="18" height="19" rx="6"/><path d="M7 20v3m10-3v3" stroke="currentColor" stroke-width="3"/><rect x="6" y="7" width="12" height="7" rx="2" fill="white"/><path stroke="white" stroke-width="2" d="M9 5h6M6 17h3m6 0h3"/></svg></span>CanGo<span class="wm-sg">SG</span></h1>
     <span class="clock" id="clock" aria-hidden="true"></span>
+    <svg class="skyline" aria-hidden="true" viewBox="0 0 220 80">
+      <circle cx="159" cy="33" r="23" fill="#ffd378"/>
+      <path fill="#8bddd0" opacity=".5" d="M0 76v-18h16V39h12V28h9v30h8V45h13v-25h16v30h11V22h7V12h10v50h22V47h18v16h21V42h17v8h14V30h12v-8h14v54z"/>
+      <g fill="none" stroke="#bbf1df" stroke-width="2"><circle cx="66" cy="45" r="20"/><path d="m52 66 14-21 14 21M46 45h40M66 25v40M52 31l28 28M80 31 52 59"/></g>
+      <path fill="#09515c" d="M101 72l9-41h9l-3 41h6l9-41h9l-2 41h6l8-41h10v41zM99 26l73-2-9 9h-55z"/>
+      <path stroke="#b8efe0" stroke-width="3" d="M0 70h220"/>
+      <path stroke="#083c45" stroke-width="6" d="M15 72v8m63-8v8m63-8v8m63-8v8"/>
+      <g class="train"><rect x="3" y="56" width="73" height="12" rx="6" fill="white"/><path d="M8 62h61" stroke="#164e62" stroke-width="5" stroke-dasharray="8 3"/><path d="M4 66h70" stroke="#fd8163" stroke-width="2"/></g>
+    </svg>
     <p class="greet"><b id="greetTxt">Hello</b><span id="greetSub"></span></p>
   </header>
 
@@ -717,20 +889,33 @@
   <div id="alert" class="banner" role="status" aria-live="polite"><div class="banner-body">Checking MRT status…</div><button class="banner-x" aria-label="Dismiss">✕</button></div>
   <div id="rain" class="banner rain" role="status" aria-live="polite" hidden><div class="banner-body"></div><button class="banner-x" aria-label="Dismiss">✕</button></div>
 
+  <button id="manageAlarm" class="chip" hidden></button>
   <div id="remindBar" class="remind-bar" role="status" aria-live="polite" hidden></div>
 
   <!-- ========== HOME ========== -->
   <div class="view" data-view="home">
+    <div id="finder">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="10" cy="10" r="7"/><path d="m15 15 7 7"/></svg>
+      <input id="stopQuery" type="text" inputmode="search" enterkeyhint="search" role="combobox" aria-controls="stopMatches" aria-expanded="false" aria-label="Find a stop by name, road or code" autocomplete="off" placeholder="Stop name, road or code" />
+      <button id="clearQuery" aria-label="Clear search" hidden>×</button>
+      <div id="stopMatches" role="group" aria-label="Matching stops" hidden></div>
+    </div>
+    <button id="alertHub" aria-haspopup="dialog">
+      <span class="alert-icon"><svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 5-2 6-3 8h18c-1-2-3-3-3-8Z"/><path d="M10 20q2 3 4 0M12 1v2"/></svg></span>
+      <span><b>Departure alerts</b><small>Get a reminder based on your walk to the stop</small></span><span aria-hidden="true">›</span>
+    </button>
+    <div id="quickTrips" hidden></div>
     <section id="commute" hidden aria-labelledby="commuteTitle">
       <h2 id="commuteTitle">My commute</h2>
       <div id="commuteCard"></div>
     </section>
     <section id="home" data-sec="home">
-      <h2 class="vh">Your buses now <span class="count" data-count="home"></span></h2>
+      <h2 class="vh">Live arrivals <span class="count" data-count="home"></span></h2>
       <div id="homeAsk" class="glance ask">
         <div class="illo" data-illo="day"></div>
-        <p><b>Where are you? 👋</b><br><span class="muted">Share your location and your nearest stop's buses will show up right here, plus any stops you ★ save.</span></p>
-        <button class="btn" id="homeLoc">📍 Use my location</button>
+        <p><b>Find your next bus</b><br><span class="muted">See nearby arrivals, or search for a stop without sharing your location.</span></p>
+        <button class="btn" id="homeLoc">Use my location</button>
+        <div id="sampleStops">Try <button>Bishan</button><button>Orchard</button><button>Bugis</button></div>
       </div>
       <div id="homeList"></div>
     </section>
@@ -738,6 +923,7 @@
 
   <!-- ========== NEARBY ========== -->
   <div class="view" data-view="nearby" hidden>
+    <button id="nearSearch" class="btn ghost">Search by stop name or code</button>
     <section data-sec="nearby" id="nearbyBody">
       <h2 class="vh">Near you <span class="count" data-count="nearby"></span></h2>
       <div id="nearby">
@@ -751,6 +937,8 @@
   <!-- ========== FAVOURITES ========== -->
   <div class="view" data-view="favs" hidden>
     <h2 class="vh">Favourites</h2>
+    <section><h3 class="sub-h">Saved journeys</h3><div id="journeyList"></div>
+      <p class="muted small" id="journeyEmpty">Plan a route, then tap Save journey for a shortcut on Home.</p></section>
     <section data-sec="savedstops">
       <h3 class="sub-h">Saved stops <span class="count" data-count="savedstops"></span></h3>
       <div id="favEdit" class="fav-edit"></div>
@@ -823,7 +1011,7 @@
 
 <!-- thumb-zone actions, just above the tabs -->
 <div id="thumbbar" class="thumbbar">
-  <button class="where" id="whereBtn"><span aria-hidden="true">🔍</span> Where to?</button>
+  <button class="where" id="whereBtn"><svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="6" r="3"/><path d="M9 17h8a3 3 0 0 0 0-6H7a3 3 0 0 1 0-6h8"/></svg> Where to?</button>
   <button class="round" id="refreshBtn" aria-label="Refresh bus times">↻</button>
 </div>
 
@@ -863,7 +1051,11 @@
         <button class="chip small" id="saveHome">🏠 Home</button>
         <button class="chip small" id="saveWork">💼 Work</button>
       </div>
+      <button id="saveJourney" hidden class="chip" aria-pressed="false">☆ Save journey</button>
       <div id="planMapHost"></div>
+      <div id="bufferChoices" hidden><b>Time to spare at each stop</b>
+        <div role="group" aria-label="Preferred boarding margin"><button data-buffer="1">1 min</button><button data-buffer="3">3 min</button><button data-buffer="5">5 min</button></div>
+        <small>Compare connections after walking. Trip totals use the original timetable.</small></div>
       <div id="routes" aria-live="polite"></div>
     </div>
     <div class="sheet-foot row">
@@ -874,10 +1066,56 @@
 </div>
 
 <!-- Bus stop detail sheet -->
+<dialog id="alertIntro" aria-labelledby="introHeading">
+    <button id="closeAlertIntro" type="button" aria-label="Close alerts" autofocus>×</button>
+    <p class="alert-kicker">CANGO SG &nbsp; / &nbsp; DEPARTURE ALERTS</p>
+    <h2 id="introHeading">When should I leave?</h2>
+    <p>Pick a bus and tell us your walk time. Get a heads-up about five minutes before you need to leave, then another alert when it’s time.</p>
+    <div class="alert-demo"><small>EXAMPLE · BUS 156</small><b>Leave in 5 minutes</b><span>4 min walk · 1 min to spare</span></div>
+    <p id="deviceGuide"></p>
+    <button class="btn" id="alarmPick">Choose a bus stop</button>
+    <button class="btn ghost" id="hubTest">Send a test notification</button>
+    <small id="introStatus" role="status"></small>
+    <small id="testHint">A test sends your push subscription to CanGo for one check. Sound and vibration follow your device settings.</small>
+    <button type="button" id="dismissAlerts">Not now</button>
+  </dialog>
+<dialog id="focusView" aria-labelledby="focusTitle">
+  <div class="focus-inner">
+    <div class="focus-head"><strong id="focusTitle">◉ &nbsp; Focus mode</strong><button id="focusClose" autofocus>Done ×</button></div>
+    <div class="focus-stop"><h2 id="focusName"></h2><span id="focusRoad"></span></div>
+    <div id="focusServices" role="group" aria-label="Choose a bus service"></div>
+    <div class="focus-orbit">
+      <svg aria-hidden="true" viewBox="0 0 320 320"><circle cx="160" cy="160" r="153"/><circle id="focusArc" cx="160" cy="160" r="153" pathLength="100"/></svg>
+      <span id="focusService"></span>
+      <strong id="focusLabel" role="status"></strong>
+      <div id="focusClock" role="timer" aria-label="Minutes and seconds"></div>
+      <span id="focusLeave"></span>
+    </div>
+    <div id="focusNote"></div>
+    <div class="focus-options">
+      <label>Walk to stop<select id="focusWalk"></select></label>
+      <label>Extra time<select id="focusMargin"><option value="1">1 min</option><option value="3">3 min</option><option value="5">5 min</option></select></label>
+    </div>
+    <div id="alarmMessage" role="status"></div>
+    <details id="focusAlerts">
+      <summary>Departure alerts <span id="alarmState">Off</span></summary>
+      <p id="alertHelp">Get a heads-up five minutes before leaving, timing changes and a departure reminder.</p>
+      <label>When <select id="alarmRepeat"><option value="once">This trip</option><option value="weekday">Weekdays</option></select></label>
+      <label id="alarmTimeRow" hidden>Start checking (Singapore time) <input id="alarmTime" type="time" value="07:30"></label>
+      <p id="alarmPrivacy">Background alerts store your push subscription, stop, bus and timing settings. One alert per browser. Each window lasts up to an hour.</p>
+      <button id="enableAlarm">Enable background alerts</button>
+      <button id="focusTest">Send a test notification</button>
+      <button id="localAlarm">Alert while open</button>
+      <button id="cancelAlarm" hidden>Turn off alerts</button>
+    </details>
+    <div class="focus-foot"><span id="focusFresh"></span><button id="focusRefresh">↻ Refresh</button></div>
+    <small>Arrival times are estimates. Check before leaving.</small>
+  </div>
+</dialog>
 <div id="stopSheet" class="sheet" role="dialog" aria-modal="true" aria-label="Bus stop" hidden>
   <div class="sheet-card">
     <div class="grab" aria-hidden="true"></div>
-    <div class="sheet-scroll"><div id="arrivals" aria-live="polite"></div></div>
+    <div class="stop-shortcuts"><button id="focusStop" class="btn ghost">◉ Focus mode</button><button class="btn" id="stopAlarm">Set alert</button></div><div class="sheet-scroll"><div id="arrivals" aria-live="polite"></div></div>
     <div class="sheet-foot stop-actions">
       <button class="btn ghost" id="ssFav">☆ Save</button>
       <button class="btn ghost" id="ssMap">🗺 Map</button>
@@ -892,12 +1130,18 @@
     <div class="grab" aria-hidden="true"></div>
     <p class="sheet-k">🔔 Remind me</p>
     <h3 id="remTitle"></h3>
+    <div class="walk-editor"><label for="walkTime">My walk to this stop</label>
+      <select id="walkTime"></select>
+      <small>Used for departure estimates on Home. Saved on this device.</small>
+    </div>
+    <button id="timeAlarm" class="btn">Set departure alert</button>
+    <button id="focusFromTime" class="btn ghost">◉ Start Focus mode</button>
     <div class="sheet-opts">
       <button class="btn" data-lead="2">When it's 2 min away</button>
       <button class="btn" data-lead="3">3 min away</button>
       <button class="btn" data-lead="5">5 min away</button>
     </div>
-    <p class="sheet-note">Keep CanGo SG open on screen. We'll keep the screen on, then buzz and beep. Alerts with your phone locked are coming later.</p>
+    <p class="sheet-note">Keep CanGo SG open on screen. We'll keep the screen on, then buzz and beep. Alerts can pause when your phone locks.</p>
     <button class="btn ghost" id="remCancel">Cancel</button>
   </div>
 </div>
@@ -906,7 +1150,7 @@
 <div id="ptr" aria-hidden="true"><i>↓</i><span>Pull to refresh</span></div>
 
 <section id="ride" class="ride" hidden aria-label="Ride mode">
-  <div class="ride-top"><span class="line-chip" id="rideChip"></span><span id="rideTitle"></span>
+  <div id="rideSteps"></div><div class="ride-top"><span class="line-chip" id="rideChip"></span><span id="rideTitle"></span>
     <button class="ride-x" id="rideEnd">End ride</button></div>
   <div class="ride-big" aria-live="polite"><b id="rideN"></b><span id="rideUnit"></span></div>
   <div class="ride-sub" id="rideSub"></div>

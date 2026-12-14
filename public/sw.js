@@ -3,9 +3,9 @@
 // - Live data (/api/*): always from the network, never cached
 // - Map tiles: cached as you browse (capped)
 
-const VERSION = "gosg-v20";
+const VERSION = "gosg-v26";
 const SHELL = [
-  "/", "/index.html", "/app.js", "/manifest.webmanifest", "/stops.json", "/services.json",
+  "/", "/index.html", "/app.js", "/connections.js", "/focus.js", "/notify.mjs", "/departure.mjs", "/manifest.webmanifest", "/stops.json", "/services.json",
   "/icons/icon-192.png", "/icons/apple-touch-icon.png",
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css",
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js",
@@ -72,7 +72,7 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(tile(req).catch(() => Response.error()));
     return;
   }
-  if (url.origin === location.origin && (req.mode === "navigate" || /\.(js|html|webmanifest)$/.test(url.pathname))) {
+  if (url.origin === location.origin && (req.mode === "navigate" || /\.(mjs|js|html|webmanifest)$/.test(url.pathname))) {
     e.respondWith(networkFirst(req));
     return;
   }
@@ -81,8 +81,26 @@ self.addEventListener("fetch", (e) => {
   }
 });
 
-// Tapping a "time to go" reminder brings the app back to the front
-self.addEventListener("notificationclick", (e) => {
+self.addEventListener("push", event => {
+  const msg=event.data?.json();
+  if(!msg?.title || typeof msg.body!=="string")return;
+  const late=msg.expires<Date.now();
+  event.waitUntil(self.registration.showNotification(late?"Check current bus timings":msg.title,{
+    body:late?"The estimate changed while you were offline. Open CanGo for fresh arrivals.":msg.body,
+    icon:"/icons/icon-192.png", tag:msg.test?"cango-test":"focus-"+msg.stop+"-"+msg.service,renotify:true,
+    vibrate:[200,100,200],data:{test:!!msg.test,stop:msg.stop,service:msg.service,walk:msg.walk,margin:msg.margin}
+  }));
+});
+self.addEventListener("notificationclick", e => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: "window" }).then((cs) => (cs[0] ? cs[0].focus() : self.clients.openWindow("/"))));
+  const data=e.notification.data;
+  const target=data?.test ? "/?alertTest=received" : data?.stop ? "/?"+new URLSearchParams(data) : "/";
+  e.waitUntil((async()=>{
+    const tabs=await self.clients.matchAll({type:"window",includeUncontrolled:true});
+    if(!tabs.length)return self.clients.openWindow(target);
+    const tab=tabs[0];
+    await tab.focus();
+    if(data?.test)tab.postMessage({type:"test-received"});
+    if(data?.stop)tab.postMessage({type:"open-focus",data});
+  })());
 });

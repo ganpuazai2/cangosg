@@ -294,7 +294,7 @@ const STRIP_M = 3000;
 function approachStrip(stop, services) {
   if (stop.lat == null || stop.lng == null) return "";
   const buses = services.map((s) => {
-    const b = s.next.find((x) => x.lat != null);
+    const b = s.next.find(validPosition);
     if (!b) return null;
     return { svc: s.service, d: haversine(b.lat, b.lng, stop.lat, stop.lng), load: b.load };
   }).filter((b) => b && b.d <= STRIP_M + 1500).sort((a, b) => b.d - a.d);
@@ -332,8 +332,9 @@ function renderFavs() {
   $("favPlaces").querySelectorAll(".chip").forEach((c) => (c.onclick = (e) => {
     const p = favs.places[c.dataset.i];
     if (e.target.dataset.x !== undefined) return togglePlace(p);
-    state.to = p; $("to").value = p.name; syncStarTo(); planTrip();
+    openSheet("planSheet"); state.to = p; $("to").value = p.name; syncStarTo(); planTrip();
   }));
+  renderJourneys();
   renderHome();
 }
 function withDistance(stop) {
@@ -372,7 +373,7 @@ function renderHome() {
   const box = $("homeList"), list = homeStops();
   $("homeAsk").hidden = !!state.here || !!list.length;
   $("home").hidden = false;
-  const want = list.map((s) => s.code + (s.label || "")).join(",");
+  const want = list.map(s => [s.code, s.label, s.metres, s.near].join(":")).join(",");
   if (box.dataset.codes !== want) {
     box.dataset.codes = want;
     box.innerHTML = list.map((s) => `<div class="glance" data-home="${esc(s.code)}">${glanceShell(s)}</div>`).join("");
@@ -408,13 +409,14 @@ function renderFavEdit() {
   });
 }
 function glanceShell(s, body = `<div class="skel-rows"><i></i><i></i></div>`) {
-  const walk = s.metres == null ? esc(s.road || "") : s.metres > 1500 ? `${(s.metres / 1000).toFixed(1)} km away`
+  const walk = prefs.walkTimes?.[s.code] ? esc(prefs.walkTimes[s.code]) + " min walk · custom" : s.metres == null ? esc(s.road || "") : s.metres > 1500 ? `${(s.metres / 1000).toFixed(1)} km away`
     : `${s.metres} m · ${Math.max(1, Math.ceil(s.metres / WALK_M_PER_MIN))} min walk`;
   const fav = isFavStop(s.code);
   return `<div class="g-head" role="button" tabindex="0" data-open="${esc(s.code)}">
       <span class="g-badge ${s.near ? "near" : "fav"}">${s.near ? "📍 Nearest" : "★ Saved"}</span>
       <b>${esc(s.label || s.name)}</b><small><span class="code">${esc(s.code)}</span>${s.label ? esc(s.name) + " · " : ""}${walk}</small></div>
     <button class="star g-star${fav ? " on" : ""}" data-star="${esc(s.code)}" aria-label="${fav ? "Remove stop from" : "Save stop to"} favourites">${fav ? "★" : "☆"}</button>
+    <button class="focus-open" aria-label="Focus mode at ${esc(s.name)}">◉ Focus</button>
     <div class="g-body">${body}</div>`;
 }
 async function loadHome(el, s) {
@@ -423,11 +425,12 @@ async function loadHome(el, s) {
   try {
     const { services, ts, _stale } = await api(`/api/arrivals?stop=${s.code}`);
     if (!_stale) observeEta(s, services);
-    const walk = s.metres != null && s.metres < 1500 ? Math.ceil(s.metres / WALK_M_PER_MIN) : null;
-    el.querySelector(".g-body").innerHTML = glanceRows(s, services, walk, first) + updatedLine(ts, _stale);
+    const walk = prefs.walkTimes?.[s.code] || (s.metres != null && s.metres < 1500 ? Math.max(1, Math.ceil(s.metres / WALK_M_PER_MIN)) : null);
+    el.querySelector(".g-body").innerHTML = glanceRows(s, services, walk, first, _stale ? 0 : ts) + updatedLine(ts, _stale);
   } catch (e) {
     el.querySelector(".g-body").innerHTML = `<p class="err">Couldn't load timings (${esc(e.message)}). Pull down to try again.</p>`;
   }
+  updateDepartureHints();
   wireGlance(el, s);
   renderRemind();
 }
@@ -439,7 +442,7 @@ function updatedLine(ts, stale) {
 }
 const BUS_TYPE = { SD: "Single", DD: "Double", BD: "Bendy" };
 const OCC_WORD = { SEA: "Seats", SDA: "Standing", LSD: "Full" };
-function glanceRows(s, services, walk, fresh) {
+function glanceRows(s, services, walk, fresh, ts) {
   const now = Date.now();
   let rows = services.map((x) => ({ ...x, next: x.next.filter((b) => !Number.isFinite(b.at) || b.at > now - 60000) }))
     .filter((x) => x.next.length)
@@ -465,7 +468,8 @@ function glanceRows(s, services, walk, fresh) {
       const m = Math.min(20, minsTo(b));
       return `<i class="${esc(b.load)}${i ? " later" : ""}" style="left:${(100 - m * 5).toFixed(1)}%" title="${minsTo(b)} min · ${CROWD_WORD[b.load] || ""}"></i>`;
     }).join("");
-    const go = walk != null && !miss && m1 - walk <= 2 ? `<span class="g-go">Go now 🏃</span>` : "";
+    const go = walk && !miss && !shaky && b1.live && Number.isFinite(b1.at) && !state.feedDown && ts && now-ts < 60000
+      ? `<span class="g-go" data-leave="${b1.at - (walk+(prefs.buffer || 1))*60000}" data-until="${Math.min(ts+60000,b1.at-walk*60000)}" title="Estimated walk plus your boarding margin"></span>` : "";
     const type = BUS_TYPE[b1.type] ? `<span>${b1.type === "DD" ? "▣" : "▭"} ${BUS_TYPE[b1.type]}</span>` : "";
     const occ = OCC_WORD[b1.load] ? `<span class="occ ${esc(b1.load)}">${OCC_WORD[b1.load]}</span>` : "";
     const wab = prefs.access && b1.wab ? `<span aria-label="wheelchair accessible">♿</span>` : "";
@@ -474,15 +478,16 @@ function glanceRows(s, services, walk, fresh) {
       <div class="g-id"><button class="g-no" data-pin="${esc(r.service)}" aria-label="Bus ${esc(r.service)}. Long-press to ${r.pin ? "unpin" : "pin"}">${r.pin ? "📌" : ""}${esc(r.service)}</button>
         <span class="g-meta">${type}${occ}${wab}</span></div>
       <span class="${cls}" aria-label="${label}">${big}</span>
-      <span class="g-more">${more}${go}</span>${shaky ? `<span class="tag unstable" title="This bus's timing jumped or doesn't match its GPS">unstable</span>` : ""}
+      <span class="g-more">${more}</span>${go}${shaky ? `<span class="tag unstable" title="This bus's timing jumped or doesn't match its GPS">unstable</span>` : ""}
       <span class="g-track" aria-hidden="true"><b></b>${dots}<em>🚏</em></span></div></div>`;
   }).join("");
   const toggle = all > limit ? `<button class="linkbtn g-all" data-all>Show all ${all} buses</button>`
     : homeOpen[s.code] && all > (anyPin ? pinned : 4) ? `<button class="linkbtn g-all" data-all>Show fewer</button>` : "";
-  return `<div class="g-board">${html}</div>${toggle}<p class="g-tip">Swipe a bus ← for a 🔔 reminder, → to 📌 pin</p>`;
+  return `<div class="g-board">${html}</div>${toggle}<p class="g-tip">Tap a time for walking settings or reminders · Swipe right to pin</p>`;
 }
 function wireGlance(el, s) {
   wireStar(el, s);
+  el.querySelector(".focus-open").onclick = () => openFocus(s);
   const head = el.querySelector("[data-open]");
   const open = () => showArrivals(s, true);
   head.onclick = open;
@@ -536,6 +541,19 @@ function refreshHome() {
 const remind = { list: [], timer: null, wake: null, audio: null };
 function openRemind(stop, svc) {
   const sh = $("remindSheet");
+  const walk = $("walkTime");
+  walk.replaceChildren(new Option("Automatic", ""),...Array.from({length:30},(_,i)=>new Option((i+1)+" min",i+1)));
+  walk.value = prefs.walkTimes?.[stop.code] || "";
+  walk.onchange = () => {
+    prefs.walkTimes ||= {};
+    if (walk.value) prefs.walkTimes[stop.code] = Number(walk.value);
+    else delete prefs.walkTimes[stop.code];
+    savePrefs();
+    delete $("homeList").dataset.codes;
+    renderHome();
+  };
+  $("timeAlarm").onclick = () => { sh.hidden=true; openFocus(stop,svc); $("focusAlerts").open=true; };
+  $("focusFromTime").onclick = () => { sh.hidden = true; openFocus(stop, svc); };
   sh.querySelector("#remTitle").textContent = `Bus ${svc} at ${stop.label || stop.name}`;
   sh.hidden = false;
   sh.querySelectorAll("[data-lead]").forEach((b) => (b.onclick = () => { addRemind(stop, svc, +b.dataset.lead); sh.hidden = true; }));
@@ -624,7 +642,7 @@ function fireRemind(r, m) {
 // tap a big countdown on a home card, or a bus row on a stop's board, to set a reminder
 function setupRemind() {
   document.addEventListener("click", (e) => {
-    const big = e.target.closest(".g-big, .g-more");
+    const big = e.target.closest(".g-big, .g-more, .g-go");
     if (big && big.closest(".g-row")?.dataset.swiped) return;
     if (big) {
       const code = big.closest("[data-home]")?.dataset.home, svc = big.closest(".g-row")?.dataset.svc;
@@ -640,6 +658,7 @@ function setupRemind() {
 
 // ================= app shell: tabs, sheets, thumb bar, themes, illustrations =================
 function setTab(name) {
+  if (name !== "map") map.m?.stop();
   document.querySelectorAll(".view").forEach((v) => (v.hidden = v.dataset.view !== name));
   document.querySelectorAll("[data-tab]").forEach((b) => (b.dataset.tab === name ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
   $("thumbbar").classList.toggle("off", !["home", "nearby"].includes(name));
@@ -647,7 +666,7 @@ function setTab(name) {
   scrollTo({ top: 0 });
   if (name === "map") {
     mapDock("map");
-    if (state.here) { ensureMap(); $("mapEmpty").hidden = true; setTimeout(() => map.m?.invalidateSize(), 60); }
+    if (state.here || state.activeStop) { ensureMap(); $("mapEmpty").hidden = true; setTimeout(() => map.m?.invalidateSize(), 60); }
   }
   if (name === "favs") renderFavEdit();
 }
@@ -658,7 +677,7 @@ function openSheet(id) {
   sheetReturn = document.activeElement;
   sh.hidden = false;
   document.body.classList.add("sheet-open");
-  if (id === "planSheet") { mapDock("plan"); setTimeout(() => (!state.to ? $("to").focus() : null), 300); }
+  if (id === "planSheet") { mapDock("plan"); refreshNudges(); setTimeout(() => (!state.to ? $("to").focus() : null), 300); }
 }
 function closeSheet(id) {
   const sh = $(id);
@@ -687,14 +706,17 @@ function setupSheets() {
     sh.addEventListener("pointerup", end); sh.addEventListener("pointercancel", end);
   });
   addEventListener("keydown", (e) => {
-    if (e.key !== "Escape") return;
+    if (e.key !== "Escape" || $("focusView").open || $("alertIntro").open) return;
     const open = [...document.querySelectorAll(".sheet")].reverse().find((x) => !x.hidden);
     if (open) closeSheet(open.id);
   });
   $("ssFav").onclick = () => state.activeStop && toggleStop(state.activeStop);
   $("ssMap").onclick = () => {
     const s = state.activeStop; closeSheet("stopSheet"); setTab("map");
-    if (s && ensureMap()) { $("mapEmpty").hidden = true; setTimeout(() => map.m.flyTo([s.lat, s.lng], 17, { duration: 0.7 }), 120); }
+    if (validPosition(s) && ensureMap()) {
+      $("mapEmpty").hidden = true;
+      fitTransit([[s.lat, s.lng]], {maxZoom:17}, "map");
+    }
   };
   $("ssRefresh").onclick = () => state.activeStop && showArrivals(state.activeStop);
 }
@@ -800,6 +822,23 @@ async function loadWeather(lat, lng) {
 
 // ================= map =================
 const map = { m: null, stops: null, route: null, me: null, dock: "map" };
+// The map is shared by two views. Leaflet cannot animate into a zero-size container.
+function fitTransit(points, options, dock) {
+  if (!points || map.dock !== dock) return;
+  const bounds = L.latLngBounds(points);
+  if (!bounds.isValid()) return;
+  if ($("map").clientWidth <= 80 || $("map").clientHeight <= 80) {
+    map.pending = { points, options, dock };
+    return;
+  }
+  map.pending = null;
+  map.m.stop().invalidateSize({ pan: false });
+  map.m.fitBounds(bounds, { ...options, animate: false });
+}
+function validPosition(p) {
+  return Number.isFinite(p?.lat) && Number.isFinite(p?.lng) &&
+    p.lat > 1 && p.lat < 1.6 && p.lng > 103 && p.lng < 105;
+}
 function ensureMap() {
   if (map.m || !window.L) return map.m;
   $("mapWrap").hidden = false;
@@ -809,7 +848,14 @@ function ensureMap() {
     maxBounds: L.latLngBounds([1.144, 103.535], [1.494, 104.502]),
     zoomControl: false, attributionControl: true, zoomSnap: 0.5,
   });
-  // OneMap's calm "Grey" style by day; "Night" after dark, toned down in CSS so the route stands out
+  map.resize = new ResizeObserver(() => {
+    if (!$("map").clientWidth || !$("map").clientHeight) return;
+    map.m.invalidateSize({pan:false});
+    const p = map.pending;
+    if (p && map.dock === p.dock) fitTransit(p.points, p.options, p.dock);
+  });
+  map.resize.observe($("map"));
+  // OneMap "Grey" style by day; "Night" after dark, toned down in CSS so the route stands out
   L.tileLayer(`https://www.onemap.gov.sg/maps/tiles/${dark ? "Night" : "Grey"}/{z}/{x}/{y}.png`, {
     detectRetina: true, maxZoom: 19, minZoom: 11, className: "base-tiles",
     attribution: '<img src="https://www.onemap.gov.sg/web-assets/images/logo/om_logo.png" style="height:14px;width:14px;vertical-align:-2px" alt=""/> ' +
@@ -847,6 +893,7 @@ function mapShowMe() {
 }
 function mapShowStops(stops) {
   if (!ensureMap()) return;
+  stops = stops.filter(validPosition);
   map.stops.clearLayers();
   stops.forEach((s) => {
     L.circleMarker([s.lat, s.lng], { radius: 6, color: "#3b4a57", weight: 2, fillColor: "#fff", fillOpacity: 1 })
@@ -854,20 +901,20 @@ function mapShowStops(stops) {
   });
   if (!map.route.getLayers().length && state.here) {
     const pts = [[state.here.lat, state.here.lng], ...stops.map((s) => [s.lat, s.lng])];
-    map.m.fitBounds(pts, { padding: [24, 24], maxZoom: 17 });
+    fitTransit(pts, { padding: [24, 24], maxZoom: 17 }, "map");
   }
 }
 // Live bus positions for the selected stop (next bus of each service).
 // Markers are kept between refreshes and glide to their new GPS spot; in between
 // refreshes each bus creeps toward the stop at the pace its ETA implies.
 function mapShowBuses(stop, services, fit) {
-  if (!ensureMap()) return;
+  if (!validPosition(stop) || !ensureMap()) return;
   map.busMk = map.busMk || {};
   if (map.busStop !== stop.code) { map.buses.clearLayers(); map.busMk = {}; map.busStop = stop.code; }
   const pts = stop.lat != null ? [[stop.lat, stop.lng]] : [];
   const seen = new Set();
   services.forEach((s) => {
-    const b = s.next.find((x) => x.lat != null);
+    const b = s.next.find(validPosition);
     if (!b) return;
     seen.add(s.service);
     const m = minsTo(b);
@@ -903,7 +950,7 @@ function mapShowBuses(stop, services, fit) {
       .addTo(map.buses).bindTooltip(esc(stop.name));
     map.stopMk.code = stop.code;
   }
-  if (fit && pts.length > 1 && map.dock !== "plan") map.m.flyToBounds(pts, { padding: [40, 40], maxZoom: 16, duration: 0.7 });
+  if (fit) fitTransit(pts, { padding: [40, 40], maxZoom: 16 }, "map");
   if (!map.creep) map.creep = setInterval(creepBuses, 1000);
 }
 // smooth move from where the marker is now to a new spot
@@ -943,6 +990,7 @@ function focusBus(svc) {
 function mapDock(where) {
   const wrap = $("mapWrap");
   if (!wrap || map.dock === where) return;
+  map.m?.stop();
   map.dock = where;
   if (where === "map") $("mapHost").prepend(wrap);
   else $("planMapHost").appendChild(wrap);
@@ -975,6 +1023,7 @@ function focusLeg(i) {
 }
 function mapShowRoute(it) {
   if (!ensureMap()) return;
+  if ($("planSheet").hidden) return;
   mapDock("plan");
   map.route.clearLayers();
   if (map.pin) { map.pin.remove(); map.pin = null; }
@@ -1014,7 +1063,7 @@ function mapShowRoute(it) {
     L.marker(all[0], { icon: pinIcon("a", "A"), zIndexOffset: 900 }).addTo(map.route).bindTooltip(`Start · ${esc(it.legs[0].from || "")}`);
     L.marker(all[all.length - 1], { icon: pinIcon("b", "🏁"), zIndexOffset: 900 }).addTo(map.route).bindTooltip(`End · ${esc(state.to?.name || it.legs.at(-1).to || "")}`);
     map.bounds = L.latLngBounds(all);
-    map.m.flyToBounds(map.bounds, { padding: [36, 36], duration: 0.6 });
+    fitTransit(map.bounds, { padding: [36, 36], maxZoom: 17 }, "plan");
     // after the line draws, a glowing dot runs along the trip once
     if (!reduceMotion.matches) map.comet = setTimeout(() => runComet(all), 900);
   }
@@ -1156,6 +1205,8 @@ function rideTick() {
   const nextTxt = !next ? "Last step" : isRideLeg(next)
     ? `Next: ${next.mode === "BUS" ? "bus " : ""}${next.route} from ${next.from}` : `Next: walk ${next.minutes} min${legs[ride.i + 2] ? "" : " to your destination"}`;
   $("rideNext").textContent = nextTxt;
+  $("rideSteps").textContent = `Step ${ride.i + 1} of ${legs.length}`;
+  $("rideSteps").style.setProperty("--done", (100 * (ride.i + 1) / legs.length) + "%");
   $("rideSkip").textContent = next ? "Next step ›" : "Finish ✓";
   let n, unit, title, sub, pct, chip;
 
@@ -1222,19 +1273,23 @@ function rideTick() {
       const mins = fromT && endT ? Math.max(1, Math.round((endT - fromT) / 60000)) : null;
       sub = `Get off at ${off}${mins ? ` · about ${mins} min` : ""}`;
     }
-    if (estimated && togo > 0) sub += ` <span style="color:var(--panel-muted)">(estimated from timetable, no GPS)</span>`;
+    if (estimated && togo > 0) sub += ` <span style="color:var(--panel-muted)">(estimated timing, no GPS)</span>`;
   }
 
   $("rideChip").textContent = chip;
   $("rideTitle").textContent = title;
   $("rideN").textContent = n;
   $("rideUnit").textContent = unit;
+  if (ride.it.adjusted && l.mode === "WALK" && next && isRideLeg(next)) {
+    sub += " · estimated departure " + sgTime(next.start);
+  }
   $("rideSub").innerHTML = sub;
   $("rideBar").style.width = `${Math.round((pct || 0) * 100)}%`;
 }
 
 function arrive() {
   ride.done = true;
+  $("rideSteps").textContent = "Trip complete";
   $("ride").classList.remove("now");
   rideAlert("arrived", false);
   $("rideChip").textContent = "🎉";
@@ -1343,10 +1398,15 @@ function setOnly(o) {
   if (state.lastRoutes) planTrip(); // re-plan straight away if routes are already showing
 }
 
+let planRequest = 0;
 async function planTrip() {
+  const request = ++planRequest;
   setSec("plan", true);
   const from = state.from || (!$("from").value.trim() && state.here);
   const out = $("routes");
+  $("bufferChoices").hidden = true;
+  $("saveJourney").hidden = true;
+  const dest = state.to;
   if (!from) return (out.innerHTML = `<p class="err">Pick a starting point, or allow location.</p>`);
   if (!state.to) return (out.innerHTML = `<p class="err">Pick a destination from the suggestions.</p>`);
   if (state.when !== "now" && !$("time").value) return (out.innerHTML = `<p class="err">Choose a time.</p>`);
@@ -1356,11 +1416,16 @@ async function planTrip() {
   if (!state.rain) await loadWeather(from.lat, from.lng);
 
   try {
-    const d = await fetchRoutes(from, state.to, state.when, state.when !== "now" ? $("time").value : null, state.only);
+    if (request !== planRequest) return;
+    const d = await fetchRoutes(from, dest, state.when, state.when !== "now" ? $("time").value : null, state.only);
+    if (request !== planRequest) return;
+    $("bufferChoices").hidden = !d.its.length;
+    if (d.its.length) offerJourney(from, dest);
     state.lastRoutes = { its: d.its, when: state.when, target: d.target, fallback: d.fallback, stale: d._stale };
     renderRoutes();
     enterAnim(out);
   } catch (e) {
+    if (request !== planRequest) return;
     out.innerHTML = `<p class="err">Couldn't get routes (${esc(e.message)}).</p>`;
   }
 }
@@ -1452,11 +1517,7 @@ function renderRoutes() {
     const xferNote = xfers.length
       ? `<div class="times-line xfer">⏱ Long transfer walk at ${esc(xfers.join(", "))}. Allow 3–5 extra minutes.</div>` : "";
 
-    const firstBusIdx = it.legs.findIndex((l) => l.mode === "BUS" && l.fromStopCode);
-    const walkBefore = firstBusIdx > 0 ? it.legs.slice(0, firstBusIdx).reduce((s, l) => s + (l.mode === "WALK" ? l.minutes : 999), 0) : 0;
-    const nudge = when === "now" && firstBusIdx >= 0 && walkBefore < 999
-      ? `<div class="nudge" data-nudge="${esc(it.legs[firstBusIdx].fromStopCode)}" data-svc="${esc(it.legs[firstBusIdx].route)}" data-walk="${walkBefore}">Checking bus ${esc(it.legs[firstBusIdx].route)}…</div>` : "";
-
+    const nudge = `<div class="connect" data-check="${idx}"></div>`;
     const card = document.createElement("div");
     card.className = `card route${idx === 0 ? " selected" : ""}${it.affected ? " affected" : ""}`;
     card.tabIndex = 0;
@@ -1467,9 +1528,9 @@ function renderRoutes() {
       ${timesLine}
       <div class="jam" data-jam></div>
       <div class="legs">${pills}</div>
+      ${nudge}
       <ol class="rail" aria-label="Step by step">${steps}</ol>
       ${xferNote}
-      ${nudge}
       <button class="btn small take" data-take>I'm taking this route</button>
       <button class="btn ride-go" data-ride hidden>▶ Start ride mode</button>`;
     let logged = null;
@@ -1490,7 +1551,13 @@ function renderRoutes() {
       b.textContent = "✓ Added to your trips · tap to undo";
       rideBtn.hidden = false;
     };
-    rideBtn.onclick = (e) => { e.stopPropagation(); startRide(it); };
+    rideBtn.onclick = e => {
+      e.stopPropagation();
+      const timing = card.querySelector("[data-check]").timing;
+      const now = Date.now();
+      const estimate = timing && now - timing.at < 60000 ? rideEstimate(it, timing.checks, now) : it;
+      startRide(estimate);
+    };
     card.querySelectorAll("[data-pin]").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
       if (!card.classList.contains("selected")) select();
@@ -1502,6 +1569,7 @@ function renderRoutes() {
       out.querySelectorAll(".card.route").forEach((c) => c.classList.remove("selected"));
       card.classList.add("selected");
       mapShowRoute(it);
+      refreshNudges();
     };
     card.onclick = select;
     card.onkeydown = (e) => { if (e.target === card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); select(); } };
@@ -1512,30 +1580,64 @@ function renderRoutes() {
   loadCrowds();
 }
 
-// Leave-now nudge: compares your walk to the first stop with live bus ETAs
+// Only request live arrivals for the selected route, once per boarding stop.
+let checkSeq = 0;
+function connectionCopy(check, live) {
+  const {mode, route, transfer, ready, slack, depart, skipped, next, tight, source} = check;
+  const name = (mode === "BUS" ? "Bus " : "") + esc(route);
+  const where = esc(check.stop);
+  if (depart == null) return `<div><b>${name} · Check again later</b><small>Estimated at ${where} by ${sgTime(ready)}. Listed buses are earlier.</small></div>`;
+  const gap = slack < 0 ? "Earlier than estimated arrival" : tight ? "Tight connection" : slack + " min to spare";
+  const leave = Math.floor((depart - ready) / 60000) - (prefs.buffer || 1);
+  const action = !transfer && live && source === "Live bus" && !tight
+    ? (leave > 0 ? "Leave in " + leave + " min" : "Leave now") : gap;
+  const alternative = skipped ? "Earlier option " + sgTime(skipped) + " is tight." : next ? "Next option " + sgTime(next) + "." : "";
+  return `<div class="${tight ? "tight" : ""}"><b>${name} · ${action}</b>
+    <small>${transfer ? "Transfer at" : "Earliest at"} ${where} ~${sgTime(ready)}<br><span data-source="${source === "Live bus" ? "live" : "plan"}">${source}</span> ${sgTime(depart)}. ${alternative}</small></div>`;
+}
+
 async function refreshNudges() {
-  const els = [...document.querySelectorAll("[data-nudge]")];
-  const byStop = {};
-  await Promise.all([...new Set(els.map((e) => e.dataset.nudge))].map(async (code) => {
-    try { byStop[code] = await api(`/api/arrivals?stop=${code}`); } catch {}
+  const seq = ++checkSeq;
+  const el = $("planSheet").hidden ? null : $("routes").querySelector(".selected [data-check]");
+  const plan = state.lastRoutes;
+  const legs = el && plan?.its[Number(el.dataset.check)]?.legs;
+  const live = plan?.when === "now" && !plan.stale && navigator.onLine && !state.feedDown;
+  const commute = $("commuteCard").querySelector("[data-nudge]");
+  const codes = new Set();
+  if (live && legs) for (const l of legs) if (l.mode === "BUS" && l.fromStopCode) codes.add(l.fromStopCode);
+  if (commute && navigator.onLine) codes.add(commute.dataset.nudge);
+  const arrivals = {};
+  await Promise.all([...codes].map(async code => {
+    try { arrivals[code] = await api("/api/arrivals?stop=" + encodeURIComponent(code)); } catch {}
   }));
-  els.forEach((el) => {
-    const d = byStop[el.dataset.nudge];
-    const walk = +el.dataset.walk;
-    const svc = d?.services.find((x) => x.service === el.dataset.svc);
-    if (!svc?.next.length) { el.className = "nudge"; el.innerHTML = `No timing for bus ${esc(el.dataset.svc)} right now`; return; }
-    const catchable = svc.next.map((b) => ({ ...b, m: minsTo(b) })).filter((b) => b.m >= walk);
-    const all = svc.next.map((b) => fmtMins(minsTo(b)).replace("m", " min")).join(", ");
-    const schedNote = svc.next[0].live ? "" : " (scheduled, not live)";
-    const shaky = isUnstable(el.dataset.nudge, svc.service) || state.feedDown ? " · timing may be unreliable" : "";
-    const stale = d._stale ? ` · offline, saved ${sgTime(d._stale)}` : "";
-    const sub = `<small>${walk} min walk · bus ${esc(svc.service)} in ${all}${schedNote}${shaky}${stale}</small>`;
-    if (!catchable.length) { el.className = "nudge"; el.innerHTML = `Next buses leave before you can reach the stop${sub}`; return; }
-    const slack = catchable[0].m - walk;
-    if (slack <= 1) { el.className = "nudge run"; el.innerHTML = `🏃 Hurry! Leave right now to catch it${sub}`; }
-    else if (slack <= 4) { el.className = "nudge go"; el.innerHTML = `🚶 Leave now${sub}`; }
-    else { el.className = "nudge"; el.innerHTML = `⏳ Leave in ${slack - 2} min${sub}`; }
-  });
+  if (seq !== checkSeq) return;
+  const now = Date.now();
+  if (legs && el.isConnected) {
+    for (const l of legs) if (isUnstable(l.fromStopCode, l.route)) delete arrivals[l.fromStopCode];
+    const checks = connectionChecks(legs, arrivals, now, prefs.buffer || 1, live);
+    el.timing = live ? { at:now, checks } : null;
+    const arrival = checks.at(-1)?.arrival;
+    const outcome = !live || !checks.length ? "" : arrival
+      ? `<div class="outcome"><b>Estimated arrival ~${sgTime(arrival)}</b><small>Based on these departures and planned travel times.</small></div>`
+      : '<div class="outcome">Connection uncertain. Check another route.</div>';
+    el.innerHTML = checks.map(c=>connectionCopy(c,live)).join("") + outcome;
+    const line = el.closest(".route").querySelector(".times-line:not(.xfer)");
+    if (line && live && !line.dataset.marked) {
+      line.prepend("Timetable · ");
+      line.dataset.marked = "yes";
+    }
+  }
+  if (commute && commute.isConnected) {
+    const {nudge,svc,walk} = commute.dataset;
+    const checks = connectionChecks([{mode:"WALK", minutes:+walk}, {mode:"BUS",fromStopCode:nudge,route:svc}], arrivals, now, prefs.buffer || 1, true);
+    const c = checks[0];
+    if (!navigator.onLine || !c?.depart || state.feedDown || isUnstable(nudge,svc)) {
+      commute.textContent = "Check bus " + svc + " timings before leaving.";
+      return;
+    }
+    c.stop = "your stop";
+    commute.innerHTML = connectionCopy(c,true);
+  }
 }
 
 // MRT platform crowd levels for boarding stations
@@ -1714,6 +1816,7 @@ async function renderCommute(force = false) {
       </div></div>`;
     $("commuteFlip").onclick = () => { commuteFlip = !commuteFlip; renderCommute(true); };
     $("commuteGo").onclick = () => {
+      openSheet("planSheet");
       state.from = from === state.here ? null : from;
       $("from").value = from === state.here ? "" : from.name;
       state.to = dest; $("to").value = dest.name; syncStarTo(); updateSaveAs();
@@ -1784,7 +1887,7 @@ async function getStops() {
   try {
     const rows = await (await fetch("/stops.json")).json();
     stopsData = rows.map(([code, name, road, lat, lng]) => ({ code, name, road, lat, lng }));
-  } catch { stopsData = []; }
+  } catch { return []; }
   return stopsData;
 }
 async function findNearby(lat, lng) {
@@ -2044,12 +2147,158 @@ function setupFeel() {
   const tickClock = () => {
     const now = new Date();
     const h = Number(now.toLocaleString("en-GB", { hour: "numeric", hour12: false, timeZone: "Asia/Singapore" }));
-    $("greetTxt").textContent = h < 5 ? "Still up? 🌙" : h < 12 ? "Morning! ☀️" : h < 18 ? "Afternoon! 🌤" : "Evening! 🌆";
+    $("greetTxt").textContent = h < 5 ? "Late night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
     $("greetSub").textContent = h < 5 ? " Most buses are asleep" : (h >= 7 && h < 9) || (h >= 17 && h < 20) ? " Peak hour, give yourself a few extra min"
       : h < 12 ? " Let's get you moving" : h < 18 ? " Where are we off to?" : " Heading home?";
     $("clock").textContent = now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Singapore" });
   };
   tickClock(); setInterval(tickClock, 15000);
+}
+
+// Saved trips store selected stops, not live GPS coordinates for a moving origin.
+function updateDepartureHints() {
+  const now = Date.now();
+  for (const tag of document.querySelectorAll("[data-leave]")) {
+    const minutes = Math.floor((Number(tag.dataset.leave) - now) / 60000);
+    tag.hidden = !navigator.onLine || now > Number(tag.dataset.until);
+    const tight = Number(tag.dataset.leave) < now;
+    tag.classList.toggle("tight", tight);
+    tag.textContent = tight ? "Tight" : minutes > 0 ? "Leave in " + minutes + "m" : "Leave now";
+  }
+}
+
+function renderJourneys() {
+  const saved = favs.journeys || [];
+  $("journeyList").innerHTML = saved.map((j,i) =>
+    `<div class="journey"><button data-trip="${i}"><b>${esc(j.to.name)}</b><small>From ${esc(j.from?.name || "current location")} · ${j.only === "bus" ? "Bus only" : "Bus + MRT"}</small></button>
+      <button data-remove="${i}" aria-label="Remove trip to ${esc(j.to.name)}">×</button></div>`).join("");
+  $("journeyEmpty").hidden = !!saved.length;
+  $("quickTrips").innerHTML = saved.map((j,i) =>
+    `<button class="chip" data-trip="${i}" title="From ${esc(j.from?.name || "current location")}">★ ${esc(j.to.name)} <small>${j.only === "bus" ? "Bus" : "Mixed"}</small></button>`).join("");
+  $("quickTrips").hidden = !saved.length;
+}
+
+function offerJourney(from, to) {
+  const point = p => ({name:p.name,lat:p.lat,lng:p.lng});
+  const trip = {from:from === state.here || from.name === "Current location" ? null : point(from), to:point(to), only:state.only};
+  const button = $("saveJourney");
+  const saved = () => (favs.journeys || []).some(j => JSON.stringify(j) === JSON.stringify(trip));
+  button.hidden = false;
+  const label = () => {
+    button.textContent = saved() ? "★ Journey saved" : "☆ Save journey";
+    button.setAttribute("aria-pressed",String(saved()));
+  };
+  label();
+  button.onclick = () => {
+    const remove = saved();
+    favs.journeys = remove ? favs.journeys.filter(j => JSON.stringify(j)!==JSON.stringify(trip)) : [trip,...(favs.journeys || [])];
+    saveFavs();
+    label();
+    toast(remove ? "Journey removed" : "Saved to Home and Favourites");
+  };
+}
+
+function setupCommuterTools() {
+  const buffers = [...document.querySelectorAll("[data-buffer]")];
+  const syncBuffer = () => buffers.forEach(b=>b.setAttribute("aria-pressed",String(Number(b.dataset.buffer)===(prefs.buffer||1))));
+  syncBuffer();
+  buffers.forEach(btn => btn.onclick = () => {
+    prefs.buffer = Number(btn.dataset.buffer);
+    savePrefs();
+    syncBuffer();
+    refreshNudges();
+    refreshHome();
+  });
+  setInterval(updateDepartureHints, 5000);
+  window.addEventListener("offline", () => {
+    updateDepartureHints();
+    refreshNudges();
+  });
+  const invalidate = () => {
+    planRequest++;
+    state.lastRoutes = null;
+    $("saveJourney").hidden = $("bufferChoices").hidden = true;
+    $("routes").replaceChildren();
+  };
+  for (const id of ["from","to"]) $(id).addEventListener("input",invalidate);
+  for (const id of ["swap","useHere"]) $(id).addEventListener("click",invalidate);
+  for (const id of ["quickTrips","journeyList"]) $(id).onclick = e => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    if (btn.hasAttribute("data-remove")) {
+      favs.journeys.splice(+btn.dataset.remove,1);
+      $("saveJourney").hidden = true;
+      saveFavs();
+      return;
+    }
+    const j = favs.journeys[+btn.dataset.trip];
+    openSheet("planSheet");
+    state.lastRoutes = null;
+    state.from = j.from;
+    state.to = j.to;
+    $("from").value = j.from?.name || "";
+    $("to").value = j.to.name;
+    $("useHere").classList.toggle("on", !j.from && !!state.here);
+    syncStarTo();
+    setWhen("now");
+    setOnly(j.only);
+    planTrip();
+    if (!j.from && !state.here) $("from").focus();
+  };
+  const input = $("stopQuery"), results = $("stopMatches");
+  let seq = 0;
+  const close = () => { seq++; results.hidden = true; input.setAttribute("aria-expanded","false"); };
+  async function search() {
+    const request = ++seq;
+    const query = input.value.trim().toLowerCase();
+    $("clearQuery").hidden = !query;
+    if (!query) return close();
+    const stops = await getStops();
+    if (request !== seq) return;
+    const rank = s => s.code === query ? 0 : s.code.startsWith(query) ? 1 :
+      s.name.toLowerCase().startsWith(query) ? 2 : 3;
+    const terms = query.split(/\s+/);
+    const matches = stops.filter(s => {
+      const text = [s.code,s.name,s.road].join(" ").toLowerCase();
+      return terms.every(word => text.includes(word));
+    }).sort((a,b) => rank(a)-rank(b)).slice(0,8);
+    results.innerHTML = matches.map((s,i) => `<button data-match="${i}"><span>${esc(s.code)}</span><b>${esc(s.name)}<small>${esc(s.road)}</small></b>›</button>`).join("") ||
+      (stops.length ? "No match. Try a road name or stop code." : "Stop list unavailable. Try again when online.");
+    results.hidden = false;
+    input.setAttribute("aria-expanded","true");
+    results.scrollTop = 0;
+    results.onclick = e => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      const stop = matches[+btn.dataset.match];
+      close();
+      input.blur();
+      if(input.dataset.pick==="alarm"){
+        delete input.dataset.pick;
+        input.placeholder="Stop name, road or code";
+        openFocus(withDistance(stop));
+        $("focusAlerts").open=true;
+      }else showArrivals(withDistance(stop), true);
+    };
+  }
+  input.oninput = search;
+  input.onfocus = search;
+  $("clearQuery").onclick = () => { input.value = ""; input.focus(); search(); };
+  $("finder").addEventListener("keydown", e => {
+    if (e.key === "Escape") { input.focus(); close(); }
+    if (e.key === "Enter" && e.target === input && !results.hidden) results.querySelector("button")?.click();
+    if (e.key === "ArrowDown" && !results.hidden) {
+      e.preventDefault();
+      (e.target === input ? results.firstElementChild : e.target.nextElementSibling)?.focus();
+    }
+    if (e.key === "ArrowUp" && e.target !== input) { e.preventDefault(); (e.target.previousElementSibling || input).focus(); }
+  });
+  document.addEventListener("click", e => { if (!e.target.closest("#finder")) close(); });
+  $("sampleStops").onclick = e => {
+    const btn = e.target.closest("button");
+    if (btn) { input.value = btn.textContent; input.focus(); search(); }
+  };
+  $("nearSearch").onclick = () => {setTab("home");input.focus();};
 }
 
 // ================= boot =================
@@ -2067,6 +2316,7 @@ function boot() {
     syncStarTo();
   };
   $("starTo").onclick = () => state.to && togglePlace(state.to);
+  setupCommuterTools();
   $("go").onclick = planTrip;
   $("useHere").onclick = useHere;
   $("locBtn").onclick = locate;

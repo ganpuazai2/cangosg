@@ -3,9 +3,15 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "stops": "node scripts/build-stops.mjs",
     "dev": "vercel dev"
+  },
+  "dependencies": {
+    "@upstash/redis": "^1.41.1",
+    "web-push": "^3.6.7"
   }
 }

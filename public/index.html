@@ -902,7 +902,13 @@ html:not(:lang(en)) .btn{white-space:normal;height:auto;line-height:1.4}
 #bulletin{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
 #bulletin #roads{border:0}
 #roads summary{touch-action:pan-y;min-height:86px}
-#roads #roadSeverity{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.03em;margin-left:4px}
+.roadCopy{flex:1;min-width:0}
+.roadHeading{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#roads #roadStamp{font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#roads #roadSeverity{font-size:11px;font-weight:800;letter-spacing:.03em}
+#roads[data-level="2"] #roadSeverity{color:var(--warn)}
+#roads #roadLead{min-height:2.8em}
+#roads[open] #roadLead{-webkit-line-clamp:unset}
 #roads .roadIcon{background:#dcf5fa;color:#14607a;font-weight:900;min-width:39px;text-align:center}
 #roads[data-level="2"] .roadIcon{background:#ffe1de;color:#9b2419}
 #roads[data-level="1"] .roadIcon{background:#ffebc4;color:#8c4800}
@@ -956,6 +962,21 @@ html:not(:lang(en)) .btn{white-space:normal;height:auto;line-height:1.4}
   <div id="offline" class="banner" role="status" hidden><div class="banner-body">You're offline. Showing the last timings saved on this phone.</div></div>
   <div id="ltaWarn" class="banner bad" role="status" aria-live="polite" hidden><div class="banner-body"></div><button class="banner-x" aria-label="Dismiss">✕</button></div>
   <div id="alert" class="banner" role="status" aria-live="polite"><div class="banner-body">Checking MRT status…</div><button class="banner-x" aria-label="Dismiss">✕</button></div>
+  <section id="bulletin" aria-label="Traffic updates">
+  <details id="roads">
+    <summary><span class="roadIcon" aria-hidden="true">↗</span><span class="roadCopy"><span class="roadHeading"><b>Traffic updates</b><small id="roadStamp"></small></span><small id="roadSeverity"></small><small id="roadLead">Checking traffic…</small></span></summary>
+    <div class="roadTools"><small id="roadTime"></small><button class="chip" id="roadRefresh">Refresh</button></div>
+    <input type="search" id="roadQuery" placeholder="Search roads or areas" aria-label="Search roads or areas">
+    <div id="roadItems"></div>
+  </details>
+  <div id="roadPager" hidden>
+    <button id="roadBack" aria-label="Previous report">‹</button>
+    <span id="roadCount"></span>
+    <button id="roadNext" aria-label="Next report">›</button>
+    <button id="roadPlay" aria-label="Pause rotation">Ⅱ</button>
+    <a id="roadMap" target="_blank" rel="noopener noreferrer">View on map ↗</a>
+  </div>
+  </section>
   <div id="rain" class="banner rain" role="status" aria-live="polite" hidden><div class="banner-body"></div><button class="banner-x" aria-label="Dismiss">✕</button></div>
 
   <div id="rideManage" hidden><span id="rideSummary"></span><button class="chip" id="rideCancel">Cancel trip alerts</button></div>
@@ -976,21 +997,6 @@ html:not(:lang(en)) .btn{white-space:normal;height:auto;line-height:1.4}
     </button>
     <div id="quickTrips" hidden></div>
     <div id="usualTrip" hidden></div>
-    <section id="bulletin" aria-label="Traffic updates">
-    <details id="roads">
-      <summary><span class="roadIcon" aria-hidden="true">↗</span><span><b>Traffic updates</b> <small id="roadSeverity"></small><small id="roadLead">Checking traffic…</small></span></summary>
-      <div class="roadTools"><small id="roadTime"></small><button class="chip" id="roadRefresh">Refresh</button></div>
-      <input type="search" id="roadQuery" placeholder="Search roads or areas" aria-label="Search roads or areas">
-      <div id="roadItems"></div>
-    </details>
-    <div id="roadPager" hidden>
-      <button id="roadBack" aria-label="Previous report">‹</button>
-      <span id="roadCount"></span>
-      <button id="roadNext" aria-label="Next report">›</button>
-      <button id="roadPlay" aria-label="Pause rotation">Ⅱ</button>
-      <a id="roadMap" target="_blank" rel="noopener noreferrer">View on map ↗</a>
-    </div>
-    </section>
     <section id="commute" hidden aria-labelledby="commuteTitle">
       <h2 id="commuteTitle">My commute</h2>
       <div id="commuteCard"></div>

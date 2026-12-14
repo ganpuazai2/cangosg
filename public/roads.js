@@ -48,7 +48,7 @@ const roadWords = (en,zh,ms,ta) => ({"zh-Hans":zh,ms,ta})[$("locale").value] || 
     $("roadPlay").textContent=paused?"▶":"Ⅱ";
     $("roadPlay").setAttribute("aria-label",paused?t("Resume rotation","继续轮播","Sambung putaran","தொடர்க"):t("Pause rotation","暂停轮播","Jeda putaran","இடைநிறுத்து"));
   }
-  function active(){return !document.hidden && !panel.closest(".view").hidden && !document.querySelector("dialog[open],.sheet:not([hidden])");}
+  function active(){return !document.hidden && !$("bulletin").hidden && !document.querySelector("dialog[open],.sheet:not([hidden])");}
   function tick(){
     if(shownFeed!==traffic || Date.now()-traffic.at>=120000) refresh();
   }
@@ -62,6 +62,8 @@ const roadWords = (en,zh,ms,ta) => ({"zh-Hans":zh,ms,ta})[$("locale").value] || 
     rows=down?[]:[...traffic.list,...(traffic.signs||[])].sort((a,b)=>severity(b)-severity(a));
     position=(paused||panel.open)?Math.max(0,rows.findIndex(r=>r.message===current?.message)):0;
     paint();
+    const stamp=$("roadStamp");
+    if(stamp)stamp.textContent=down?"":"LTA · "+sgTime(traffic.reported || traffic.at);
     $("roadTime").textContent=down?"LTA DataMall":"LTA · "+sgTime(traffic.reported || traffic.at)+" SGT · "+rows.length+
       (traffic.signsDown||traffic.incidentDown?" · "+t("Partial feed","部分数据","Data separa","பகுதி தகவல்"):"");
     field.hidden=!rows.length;
@@ -94,9 +96,10 @@ const roadWords = (en,zh,ms,ta) => ({"zh-Hans":zh,ms,ta})[$("locale").value] || 
   $("roadRefresh").onclick=()=>{traffic.at=0;refresh();};
   window.addEventListener("online",()=>{traffic.at=0;refresh();});
   window.addEventListener("offline",refresh);
+  window.addEventListener("pageshow",tick);
   document.addEventListener("visibilitychange",tick);
   document.addEventListener("close",tick,true);
-  for(const node of [panel.closest(".view"),...document.querySelectorAll(".sheet")])
+  for(const node of [$("bulletin"),...document.querySelectorAll(".sheet")])
     new MutationObserver(tick).observe(node,{attributes:true,attributeFilter:["hidden"]});
   document.addEventListener("language-change",refresh);
   setInterval(tick,5000);

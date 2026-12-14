@@ -3,11 +3,11 @@
 const DATAMALL = "https://datamall2.mytransport.sg/ltaodataservice";
 const ONEMAP = "https://www.onemap.gov.sg";
 
-export async function datamall(path) {
+export async function datamall(path, signal) {
   const key = process.env.LTA_ACCOUNT_KEY;
   if (!key) throw new Error("LTA_ACCOUNT_KEY is not set");
   const r = await fetch(`${DATAMALL}${path}`, {
-    headers: { AccountKey: key, accept: "application/json" },
+    signal, headers: { AccountKey: key, accept: "application/json" },
   });
   if (!r.ok) throw new Error(`DataMall ${r.status}`);
   return r.json();

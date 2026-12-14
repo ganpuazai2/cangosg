@@ -300,3 +300,135 @@ if(/^\d{5}$/.test(incoming.stop) && /^[a-z0-9]{1,8}$/i.test(incoming.service) &&
   openAlert(incoming);
 }
 setup();
+
+// Background ride alerts have their own job. They never overwrite a departure.
+import {rideStops,validStops} from "./journey.mjs";
+const rideKey="cango.ride.pending";
+const rideText=roadWords;
+let pendingRide, owner, updating=false, syncing=false;
+const explain=text=>{el("rideStatus").textContent=text;};
+const stopButton=()=>rideText("Cancel trip alerts","取消行程提醒","Batalkan peringatan","பயண அறிவிப்பை ரத்து செய்");
+function paintRide(){
+  const show=!!pendingRide?.active;
+  const btn=el("ridePush");
+  el("rideManage").hidden=!show;
+  el("rideCancel").disabled=updating;
+  el("rideCancel").textContent=stopButton();
+  const stop=pendingRide?.stops?.[0];
+  const summary=stop?rideText("Next trip reminder for ","下个行程提醒：","Peringatan seterusnya untuk ","அடுத்த நினைவூட்டல் ")+stop.stop+" · ~"+sgTime(stop.at):
+    rideText("Check trip alerts","查看行程提醒","Semak peringatan","அறிவிப்புகளைச் சரிபார்");
+  el("rideSummary").textContent=summary;
+  btn.hidden=true;
+  if(!ride.it)return;
+  btn.disabled=updating;
+  if(show){
+    btn.hidden=false;
+    btn.textContent=stopButton();
+    explain(summary);
+    return;
+  }
+  if(!config?.journeys || !config.publicKey || config.scheduled===false){
+    explain(rideText("Keep Ride mode visible. Background alerts are unavailable.","请保持乘车模式可见，后台提醒暂不可用。","Kekalkan mod perjalanan pada skrin. Peringatan latar tidak tersedia.","பயண முறையைத் திறந்து வைக்கவும். பின்னணி அறிவிப்பு கிடைக்கவில்லை."));
+    return;
+  }
+  if(!backgroundReady()){explain(deviceHint());return;}
+  const stops=rideStops(ride.it,ride.i,Date.now());
+  if(!validStops(stops,Date.now())){
+    explain(rideText("No eligible upcoming stops within four hours.","四小时内无可设置提醒的车站。","Tiada hentian sesuai dalam empat jam.","நான்கு மணி நேரத்தில் பொருத்தமான நிறுத்தம் இல்லை."));
+    return;
+  }
+  btn.textContent=rideText("Enable trip alerts","开启行程提醒","Aktifkan peringatan","பயண அறிவிப்பை இயக்கு");
+  btn.hidden=false;
+  explain(rideText("About 2 min before transfers and your last stop. Uses estimated times, not GPS. Stops and times are shared with CanGo and may appear on your lock screen.",
+    "换乘和下车前约两分钟提醒。按预计时间，不使用定位。车站和时间会发送至 CanGo，可能显示在锁屏上。",
+    "Kira-kira 2 minit sebelum pertukaran dan hentian akhir. Berdasarkan anggaran masa tanpa GPS. Hentian dan masa dikongsi dengan CanGo dan boleh muncul pada skrin kunci.",
+    "மாறுவதற்கும் இறங்குவதற்கும் சுமார் 2 நிமிடம் முன் அறிவிப்பு. GPS இல்லாத நேரக் கணிப்பு. நிறுத்தமும் நேரமும் CanGo உடன் பகிரப்பட்டு பூட்டுத் திரையில் தெரியலாம்."));
+}
+function rememberRide(job){
+  pendingRide=job;
+  if(!job.active)owner=null;
+  try{
+    if(job.active)localStorage.setItem(rideKey,JSON.stringify({active:true,ref:job.ref,end:job.end}));
+    else localStorage.removeItem(rideKey);
+  }catch{}
+  paintRide();
+}
+function unconfirmed(){
+  const warning=rideText("Couldn’t confirm trip alerts. Check your connection and retry.","无法确认行程提醒，请检查网络并重试。","Semak sambungan dan cuba lagi.","இணைப்பைச் சரிபார்த்து மீண்டும் முயலவும்.");
+  explain(warning);
+  if(pendingRide?.active)el("rideSummary").textContent=warning;
+}
+async function syncRide(){
+  if(!pendingRide?.active || updating || syncing)return;
+  if(pendingRide.end<=Date.now())return rememberRide({active:false});
+  const prior=pendingRide;
+  syncing=true;
+  try{
+    const job=await request("journeyStatus");
+    if(!updating && prior===pendingRide){
+      if(job.ref!==prior.ref)owner=null;
+      rememberRide(job);
+    }
+  }catch{unconfirmed();}
+  finally{syncing=false;}
+}
+async function updateRide(action){
+  if(updating)return;
+  const trip=ride.it;
+  const ref=pendingRide?.ref;
+  updating=true;
+  paintRide();
+  try{
+    if(action==="journey"){
+      const subscription=await subscribe(explain);
+      if(ride.it!==trip || !trip)return;
+      const stops=rideStops(trip,ride.i,Date.now());
+      if(!validStops(stops,Date.now())){paintRide();return;}
+      const job=await request(action,{subscription:subscription.toJSON(),stops,lang:el("locale").value});
+      owner=trip;
+      rememberRide(job);
+    }else{
+      const job=await request(action,{ref,index:ride.i});
+      if(job.ref!==ref)owner=null;
+      rememberRide(job);
+    }
+  }catch{
+    updating=false;
+    paintRide();
+    unconfirmed();
+    return;
+  }finally{
+    updating=false;
+    el("ridePush").disabled=el("rideCancel").disabled=false;
+  }
+  if(owner && owner!==ride.it)return updateRide("journeyCancel");
+  if(owner && pendingRide.stops?.[0]?.i<ride.i)return updateRide("journeyAdvance");
+}
+el("ridePush").onclick=()=>updateRide(pendingRide?.active?"journeyCancel":"journey");
+el("rideCancel").onclick=()=>updateRide("journeyCancel");
+document.addEventListener("journey-start",async()=>{
+  paintRide();
+  await checkConfig();
+  paintRide();
+  await syncRide();
+});
+document.addEventListener("journey-end",()=>{if(owner===ride.it)updateRide("journeyCancel");});
+document.addEventListener("journey-advance",()=>{
+  if(owner===ride.it && pendingRide?.stops?.[0]?.i<ride.i)updateRide("journeyAdvance");
+  else paintRide();
+});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncRide();});
+document.addEventListener("language-change",paintRide);
+setInterval(()=>{if(!document.hidden && pendingRide?.active && (pendingRide.stops?.[0]?.at||pendingRide.end)<=Date.now())syncRide();},30000);
+function returnToRide(){
+  syncRide();
+  if(!ride.it)toast(rideText("Check your stop against the signs. Reminders use estimated times.","请确认站名，提醒时间仅供参考。","Semak hentian. Masa ialah anggaran.","நிறுத்தத்தைச் சரிபார்க்கவும். நேரம் மதிப்பீடு மட்டுமே."));
+}
+navigator.serviceWorker?.addEventListener("message",e=>{if(e.data?.type==="ride-notice")returnToRide();});
+try{pendingRide=JSON.parse(localStorage.getItem(rideKey));}catch{}
+paintRide();
+syncRide();
+if(incoming.rideNotice==="1"){
+  history.replaceState(null,"",location.pathname);
+  returnToRide();
+}

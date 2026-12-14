@@ -924,6 +924,13 @@ html:not(:lang(en)) .btn{white-space:normal;height:auto;line-height:1.4}
 #usualTrip button,.smartCompare button,.jam button{display:block;margin:8px 0 0;white-space:normal;max-width:100%;text-align:left}
 .smartCompare{margin-bottom:10px}
 #usualTrip b,.jam b{overflow-wrap:anywhere}
+#ride{z-index:2200;max-height:85dvh;overflow:auto}
+#rideManage,.ride-reminders{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px;line-height:1.45}
+#rideManage{border-radius:14px;padding:12px;background:var(--card);border:1px solid var(--line)}
+#rideSummary,.ride-reminders small{flex:1 1 150px;overflow-wrap:anywhere}
+.ride-reminders{margin:10px 0;color:var(--panel-muted)}
+#ridePush{min-height:42px;background:var(--led);color:#082a25;border:0}
+.ride-reminders small{font-size:13px}
 </style></head>
 <body>
 <main>
@@ -951,6 +958,7 @@ html:not(:lang(en)) .btn{white-space:normal;height:auto;line-height:1.4}
   <div id="alert" class="banner" role="status" aria-live="polite"><div class="banner-body">Checking MRT status…</div><button class="banner-x" aria-label="Dismiss">✕</button></div>
   <div id="rain" class="banner rain" role="status" aria-live="polite" hidden><div class="banner-body"></div><button class="banner-x" aria-label="Dismiss">✕</button></div>
 
+  <div id="rideManage" hidden><span id="rideSummary"></span><button class="chip" id="rideCancel">Cancel trip alerts</button></div>
   <button id="manageAlarm" class="chip" hidden></button>
   <div id="remindBar" class="remind-bar" role="status" aria-live="polite" hidden></div>
 
@@ -1235,6 +1243,10 @@ html:not(:lang(en)) .btn{white-space:normal;height:auto;line-height:1.4}
   <div class="ride-big" aria-live="polite"><b id="rideN"></b><span id="rideUnit"></span></div>
   <div class="ride-sub" id="rideSub"></div>
   <div class="ride-bar"><i id="rideBar"></i></div>
+  <div class="ride-reminders">
+    <button type="button" id="ridePush" class="ride-x" hidden>Enable trip alerts</button>
+    <small id="rideStatus" role="status"></small>
+  </div>
   <div class="ride-foot"><span id="rideNext"></span><button class="ride-step" id="rideSkip">Next step ›</button></div>
 </section>
 </body>

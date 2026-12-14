@@ -20,9 +20,9 @@ export default async function handler(req,res){
       return send(res,200,await processDue(store,feed,delivery(keys)));
     }
     if(limited(req,res,24))return;
-    if(req.method==="GET")return send(res,200,{publicKey:keys.publicKey,scheduled:await store.running()});
+    if(req.method==="GET")return send(res,200,{journeys:true,publicKey:keys.publicKey,scheduled:await store.running()});
     if(req.method!=="POST" || !req.headers["content-type"]?.startsWith("application/json"))return send(res,400,{error:"JSON required"});
-    if(["save","test"].includes(req.body?.action) && !await store.running())return send(res,503,{error:"Scheduler unavailable"});
+    if(["save","test","journey"].includes(req.body?.action) && !await store.running())return send(res,503,{error:"Scheduler unavailable"});
     const [status,body]=await manage(store,req.body||{});
     send(res,status,body);
   }catch{send(res,503,{error:"Alerts temporarily unavailable."});}

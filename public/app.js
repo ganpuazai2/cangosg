@@ -1132,9 +1132,11 @@ function startRide(it) {
   $("ride").hidden = false;
   $("rideSkip").hidden = false;
   document.body.classList.add("riding");
+  document.dispatchEvent(new Event("journey-start"));
   rideTick();
 }
 function endRide() {
+  if(ride.it)document.dispatchEvent(new Event("journey-end"));
   if (ride.watch != null) navigator.geolocation.clearWatch(ride.watch);
   clearInterval(ride.timer);
   ride.wake?.release?.().catch(() => {});
@@ -1152,7 +1154,7 @@ document.addEventListener("visibilitychange", () => { if (ride.it) { keepAwake()
 function rideNextStep() {
   if (!ride.it || ride.done) return;
   if (ride.i >= ride.it.legs.length - 1) return arrive();
-  ride.i++; ride.k = 0; ride.atStop = false;
+  ride.i++; document.dispatchEvent(new Event("journey-advance")); ride.k = 0; ride.atStop = false;
   $("ride").classList.remove("alert", "now");
   rideTick();
 }

@@ -8,7 +8,8 @@
   },
   "scripts": {
     "stops": "node scripts/build-stops.mjs",
-    "dev": "vercel dev"
+    "dev": "vercel dev",
+    "setup:alerts": "node scripts/setup-alerts.mjs"
   },
   "dependencies": {
     "@upstash/redis": "^1.41.1",

@@ -3,9 +3,9 @@
 // - Live data (/api/*): always from the network, never cached
 // - Map tiles: cached as you browse (capped)
 
-const VERSION = "gosg-v30";
+const VERSION = "gosg-v31";
 const SHELL = [
-  "/", "/index.html", "/app.js", "/languages.js", "/roads.js", "/commute.js", "/smart.js", "/connections.js", "/focus.js", "/notify.mjs", "/departure.mjs", "/manifest.webmanifest", "/stops.json", "/services.json",
+  "/", "/index.html", "/app.js", "/languages.js", "/roads.js", "/commute.js", "/smart.js", "/connections.js", "/focus.js", "/notify.mjs", "/departure.mjs", "/journey.mjs", "/manifest.webmanifest", "/stops.json", "/services.json",
   "/icons/icon-192.png", "/icons/apple-touch-icon.png",
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css",
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js",
@@ -85,21 +85,23 @@ self.addEventListener("push", event => {
   const msg=event.data?.json();
   if(!msg?.title || typeof msg.body!=="string")return;
   const late=msg.expires<Date.now();
+  if(late && msg.journey)return;
   event.waitUntil(self.registration.showNotification(late?"Check current bus timings":msg.title,{
     body:late?"The estimate changed while you were offline. Open CanGo for fresh arrivals.":msg.body,
-    icon:"/icons/icon-192.png", tag:msg.test?"cango-test":"focus-"+msg.stop+"-"+msg.service,renotify:true,
-    vibrate:[200,100,200],data:{test:!!msg.test,stop:msg.stop,service:msg.service,walk:msg.walk,margin:msg.margin}
+    icon:"/icons/icon-192.png", tag:msg.journey?"cango-ride":msg.test?"cango-test":"focus-"+msg.stop+"-"+msg.service,renotify:true,
+    vibrate:[200,100,200],data:{journey:!!msg.journey,test:!!msg.test,stop:msg.stop,service:msg.service,walk:msg.walk,margin:msg.margin}
   }));
 });
 self.addEventListener("notificationclick", e => {
   e.notification.close();
   const data=e.notification.data;
-  const target=data?.test ? "/?alertTest=received" : data?.stop ? "/?"+new URLSearchParams(data) : "/";
+  const target=data?.journey ? "/?rideNotice=1" : data?.test ? "/?alertTest=received" : data?.stop ? "/?"+new URLSearchParams(data) : "/";
   e.waitUntil((async()=>{
     const tabs=await self.clients.matchAll({type:"window",includeUncontrolled:true});
     if(!tabs.length)return self.clients.openWindow(target);
     const tab=tabs[0];
     await tab.focus();
+    if(data?.journey)tab.postMessage({type:"ride-notice"});
     if(data?.test)tab.postMessage({type:"test-received"});
     if(data?.stop)tab.postMessage({type:"open-focus",data});
   })());

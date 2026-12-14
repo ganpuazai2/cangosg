@@ -10,6 +10,21 @@ Background mode requires browser permission. On iPhone or iPad, install the app 
 
 Use Node 24, run npm ci and node scripts/preview.mjs, and open http://127.0.0.1:8745/ on that computer. A single local worker checks every 25 seconds. Keep the computer awake and the process running. Browser push may be unavailable in some local environments. Local keys and subscriptions stay in .local-push outside the web root. Keep this folder private and out of release archives. Local alerts do not migrate to the production origin.
 
+## Ride mode
+
+Select a route, tap “I’m taking this route”, then start Ride mode. Once the server reports a worker heartbeat, supported devices show “Enable trip alerts”. The server schedules a reminder around two minutes before each estimated transfer or final transit stop. The reminders use the timetable or adjusted journey estimate available when armed. They cannot detect boarding, route changes or the exact stop in the background. Check the vehicle signs before alighting. Already passed estimates expire. One active journey per browser can coexist with a separate one-off or weekday departure reminder. Trip notifications are available in English, Simplified Chinese, Malay and Tamil.
+
+The server receives a push subscription, language, transit line, alighting stop and time for up to eight legs within four hours. It receives no GPS fixes or walking addresses. The device keeps a job reference so a reopened app can still cancel. Use Cancel trip alerts to stop delivery. End ride also requests cancellation for the current ride. Check connectivity and retry if cancellation is unconfirmed. Stop names may be visible on a lock screen.
+
+## One-time activation on the project owner's computer
+
+Use the existing Vercel account for gpz1/cangosg, a dedicated free Upstash Redis database and a free cron-job.org account. Keep the provider values on your own computer. No need to post them in chat or commit them to Git.
+
+1. In the project directory run `npx vercel login` and complete the Vercel prompt.
+2. Run `npm run setup:alerts` after the new code is deployed. Enter the Upstash REST URL, REST token and cron-job.org API key in the hidden terminal prompts. The script uses the locally cached Vercel CLI, generates a stable production VAPID pair and a scheduler secret, creates one disabled job, sets production environment variables, redeploys, then enables that job and waits for a heartbeat.
+3. If setup was interrupted, inspect the project settings and scheduler dashboard. The script refuses to replace existing settings. If all six variables were added, redeploy and enable the matching job. Otherwise finish the missing settings manually as below, keeping the scheduler authorization value consistent. Do not enable a duplicate scheduler.
+4. On a phone, enable notifications and try a test with the app closed. Then test a short trip and cancellation. Production delivery still depends on browser permissions, connectivity, power settings and the push provider.
+
 ## Production
 
 The existing Vercel deployment and LTA arrivals API are used. Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN for a private Upstash Redis instance, VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY from a stable Web Push VAPID pair, VAPID_SUBJECT to a contact URL or mailto contact, and CRON_SECRET to a private random scheduler credential. Use the hosting dashboard's environment settings. Keep the private values off the client. The local preview auto-generates a separate development pair.

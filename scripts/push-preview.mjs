@@ -32,7 +32,7 @@ const tick=()=>processDue(local,async stop=>{
 setInterval(tick,25000).unref();
 export async function previewPush(req,res){
   const send=(status,body)=>res.writeHead(status,{"content-type":"application/json","Cache-Control":"no-store"}).end(JSON.stringify(body));
-  if(req.method==="GET")return send(200,{publicKey:data.keys.publicKey,local:true});
+  if(req.method==="GET")return send(200,{publicKey:data.keys.publicKey,local:true,journeys:true});
   if(req.method!=="POST" || req.headers.origin!=="http://127.0.0.1:8745" || !req.headers["content-type"]?.startsWith("application/json"))return send(403,{});
   try{
     let body="";

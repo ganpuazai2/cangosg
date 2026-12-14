@@ -91,3 +91,52 @@ test("replacing a reminder during a slow feed lookup suppresses the obsolete ale
   assert.equal(report.sent,0);
   assert.equal(report.failed,0);
 });
+
+import {rideStops} from "../public/journey.mjs";
+test("journey notices run alongside weekday reminders, never request arrivals or expose GPS",async()=>{
+  const store=memory(),sent=[];
+  await manage(store,{...sample,clock:"09:00"},now);
+  const stops=rideStops({legs:[{mode:"WALK",to:"Private home"},{mode:"BUS",route:"156",to:"Bishan",end:at(10),points:"private"},{mode:"SUBWAY",route:"NS",to:"Orchard",end:at(25)}]},0,now);
+  assert.deepEqual(stops,[{i:1,stop:"Bishan",line:"156",at:at(10)},{i:2,stop:"Orchard",line:"NS",at:at(25)}]);
+  const [code,job]=await manage(store,{...sample,action:"journey",stops},now);
+  assert.equal(code,200);
+  assert.equal(job.active,true);
+  for(const n of [7,8,8.5,23,24]) {
+    const result=await processDue(store,async()=>{throw Error("unexpected request")},async(_,msg)=>sent.push(msg),at(n));
+    assert.equal(result.failed,0);
+  }
+  assert.equal(sent.length,2);
+  assert.match(sent[0].title,/transfer/);
+  assert.match(sent[1].title,/stop/);
+  assert.ok(sent[0].expires<=at(10));
+  assert.equal((await manage(store,{...sample,action:"journeyStatus"},at(24)))[1].active,false);
+  assert.equal((await manage(store,{...sample,action:"status"},at(24)))[1].clock,"09:00");
+});
+const routeJob={...sample,action:"journey",stops:[{i:0,line:"88",stop:"A",at:at(6)},{i:2,line:"NS",stop:"B",at:at(16)}]};
+test("skip an early transfer, prevent stale cancellation and end the ride",async()=>{
+  const store=memory();
+  const [,first]=await manage(store,routeJob,now);
+  const [,second]=await manage(store,routeJob,now);
+  const cancel=ref=>manage(store,{...sample,action:"journeyCancel",ref},now);
+  assert.equal((await cancel(first.ref))[1].active,true);
+  const [,job]=await manage(store,{...sample,action:"journeyAdvance",ref:second.ref,index:1},now);
+  assert.equal(job.stops.length,1);
+  assert.equal((await processDue(store,null,null,at(5))).checked,0);
+  assert.equal((await cancel(second.ref))[1].active,false);
+  assert.equal(store.jobs.size,0);
+});
+test("late scheduler skips missed alerts, retries transient push errors and localizes delivery",async()=>{
+  const store=memory(),sent=[];
+  await manage(store,{...routeJob,lang:"zh-Hans"},now);
+  await processDue(store,null,async(_,msg)=>sent.push(msg),at(7));
+  assert.equal(sent.length,0);
+  assert.equal((await processDue(store,null,async()=>{throw Error("retry")},at(14))).failed,1);
+  await processDue(store,null,async(_,msg)=>sent.push(msg),at(15));
+  assert.equal(sent[0].title,"请确认下车站");
+  assert.equal(store.jobs.size,0);
+});
+test("reject empty, unordered, expired or distant journeys",async()=>{
+  const [a,b]=routeJob.stops;
+  for(const stops of [[],[b,a],[{...a,at:now}],[{...a,at:at(241)}],[{...a,stop:""}]])
+    assert.equal((await manage(memory(),{...routeJob,stops},now))[0],400);
+});

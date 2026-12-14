@@ -1330,6 +1330,25 @@ function useHere() {
     toast("Turn on location to use where you are");
   }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
 }
+// OneMap sometimes returns multiple postal addresses for a single routing pin.
+function destinationOptions(results, query) {
+  const options = [];
+  const normalize = value => value.trim().replace(/\s+/g, " ").toUpperCase();
+  const term = normalize(query);
+  function priority(place) {
+    const address = normalize(place.address || "");
+    if (address && (address.endsWith(" " + term) || address.startsWith(term + " "))) return 2;
+    return /^\d+ /.test(address) ? 1 : 0;
+  }
+  for (const place of results) {
+    const index = options.findIndex(other =>
+      place.name && normalize(other.name) === normalize(place.name) &&
+      Math.hypot(other.lat - place.lat, other.lng - place.lng) < 0.000001);
+    if (index < 0) options.push(place);
+    else if (priority(place) > priority(options[index])) options[index] = place;
+  }
+  return options;
+}
 function autocomplete(input, key) {
   let timer, box, seq = 0;
   const close = () => { box?.remove(); box = null; };
@@ -1353,9 +1372,10 @@ function autocomplete(input, key) {
     if (key === "to") syncStarTo();
     clearTimeout(timer);
     const q = input.value.trim();
-    if (q.length < 2) return close();
+    const mine = ++seq;
+    close();
+    if (q.length < 2) return;
     timer = setTimeout(async () => {
-      const mine = ++seq;
       const { results } = await api(`/api/search?q=${encodeURIComponent(q)}`).catch(() => ({ results: [] }));
       if (mine !== seq) return; // a newer search is in flight
       close();
@@ -1364,10 +1384,11 @@ function autocomplete(input, key) {
       box.className = "suggest";
       box.setAttribute("role", "listbox");
       if (key === "from") box.appendChild(hereOpt());
-      results.forEach((r) => {
+      destinationOptions(results, q).forEach((r) => {
         const b = document.createElement("button");
         b.setAttribute("role", "option");
-        b.innerHTML = `${esc(r.name)}<small>${esc(r.address)}</small>`;
+        const address = (r.address || "").replace(" " + r.name + " SINGAPORE ", " · ");
+        b.innerHTML = `${esc(r.name)}<small>${esc(address)}</small>`;
         b.onclick = () => { input.value = r.name; state[key] = r; close(); if (key === "to") syncStarTo(); };
         box.appendChild(b);
       });

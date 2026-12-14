@@ -18,7 +18,7 @@ function cli(args,input){
   const argv=["--offline","vercel",...args];
   const r=spawnSync(windows?"cmd.exe":"npx",windows?["/d","/c","npx",...argv]:argv,{encoding:"utf8",input,timeout:300000,windowsHide:true});
   const output=(r.stdout||"")+" "+(r.stderr||"");
-  if(r.status!==0 || /Logged out\./i.test(output))throw Error(args[0]==="whoami"?"Sign in with npx vercel login, then retry.":"Vercel failed at "+args.slice(0,3).join(" ")+". Check project permissions and settings.");
+  if(r.status!==0 || /Logged out\./i.test(output))throw Error(args[0]==="whoami"?"Sign in with "+(windows?"npx.cmd":"npx")+" vercel login, then retry.":"Vercel failed at "+args.slice(0,3).join(" ")+". Check project permissions and settings.");
   return input?"":output;
 }
 async function ask(label){

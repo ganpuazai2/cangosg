@@ -797,6 +797,8 @@ function setupBanners() {
 async function loadAlerts() {
   try {
     const d = await api("/api/alerts");
+    state.railChecked = Date.now();
+    state.railDisrupted = d.disrupted;
     state.avoid = d.disrupted ? [...new Set(d.lines.map((l) => l.prefix).filter(Boolean))] : [];
     if (!d.disrupted) return setBanner("alert", "✓ MRT and LRT running normally", true);
     const shuttle = d.lines.find((l) => l.shuttle)?.shuttle;
@@ -808,6 +810,7 @@ async function loadAlerts() {
     ].filter(Boolean).map((t) => `<p>${t}</p>`).join("");
     setBanner("alert", `${head}<details class="key"><summary>Details</summary>${more}</details>`, true, "bad");
   } catch {
+    state.railChecked=0;
     setBanner("alert", "MRT status unavailable right now", true);
   }
 }
@@ -1073,7 +1076,7 @@ function runComet(pts) {
   const dot = L.marker(pts[0], { icon: L.divIcon({ className: "comet-mk", html: "<i></i>", iconSize: [14, 14] }), interactive: false, keyboard: false }).addTo(map.route);
   const t0 = performance.now(), dur = 2200;
   const step = (now) => {
-    const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 2);
+    const k = Math.max(0, Math.min(1, (now - t0) / dur)), e = 1 - Math.pow(1 - k, 2);
     dot.setLatLng(pts[Math.min(pts.length - 1, Math.floor(e * (pts.length - 1)))]);
     if (k < 1 && map.route.hasLayer(dot)) requestAnimationFrame(step);
     else setTimeout(() => dot.remove(), 300);
@@ -1100,33 +1103,13 @@ async function loadTraffic() {
   if (Date.now() - traffic.at < 120000) return traffic.list;
   if (!trafficRequest) trafficRequest = api("/api/traffic").then(data => {
     if (!Array.isArray(data.incidents)) throw new Error("Traffic unavailable");
-    traffic = { at: Date.now(), list: data.incidents, reported: data.asOf };
+    traffic = { at: Date.now(), list: data.incidents, signs: data.signs || [], incidentDown:data.incidentDown, signsDown:data.signsDown, reported: data.asOf };
   }).catch(() => {
     traffic = { at: Date.now(), list: [], unavailable: true };
   }).finally(() => { trafficRequest = null; });
   await trafficRequest;
   return traffic.list;
 }
-// Incidents within ~150 m of a bus leg's path. MRT legs aren't affected by road traffic.
-async function showJams(card, it) {
-  const box = card.querySelector("[data-jam]");
-  const busLegs = it.legs.filter((l) => l.mode === "BUS" && l.points);
-  if (!box || !busLegs.length) return;
-  const list = await loadTraffic();
-  if (!list.length) return;
-  const hits = [];
-  busLegs.forEach((l) => {
-    const pts = decodePolyline(l.points);
-    list.forEach((inc) => {
-      if (hits.some((h) => h.inc === inc)) return;
-      if (pts.some(([la, ln]) => haversine(la, ln, inc.lat, inc.lng) < 150)) hits.push({ inc, bus: l.route });
-    });
-  });
-  if (!hits.length) return;
-  box.innerHTML = hits.slice(0, 3).map((h) =>
-    `<div>🚧 <b>${esc(h.inc.type)}</b> on bus ${esc(h.bus)}'s route: ${esc(h.inc.message)}. Expect delays.</div>`).join("");
-}
-
 // ================= ride mode =================
 // Follows a chosen route step by step: "3 stops to go", then buzz + beep before your stop.
 // Uses GPS while riding (and only then), falling back to the timetable when GPS is weak,
@@ -1447,7 +1430,7 @@ async function planTrip() {
     if (request !== planRequest) return;
     $("bufferChoices").hidden = !d.its.length;
     if (d.its.length) offerJourney(from, dest);
-    state.lastRoutes = { its: d.its, when: state.when, target: d.target, fallback: d.fallback, stale: d._stale };
+    state.lastRoutes = { origin:from, destination:dest, its: d.its, when: state.when, target: d.target, fallback: d.fallback, stale: d._stale };
     renderRoutes();
     enterAnim(out);
   } catch (e) {
@@ -1570,6 +1553,7 @@ function renderRoutes() {
       const b = e.currentTarget;
       if (logged) {
         unlogTrip(logged);
+        smartCommute.undo(logged.t);
         logged = null;
         b.classList.remove("done");
         b.textContent = "I'm taking this route";
@@ -1577,6 +1561,7 @@ function renderRoutes() {
         return;
       }
       logged = logTrip(it);
+      smartCommute.record(it,logged.t);
       b.classList.add("done");
       b.textContent = "✓ Added to your trips · tap to undo";
       rideBtn.hidden = false;
@@ -1593,11 +1578,12 @@ function renderRoutes() {
       if (!card.classList.contains("selected")) select();
       mapShowPin(it.legs[Number(b.dataset.pin)]);
     }));
-    showJams(card, it);
+
     card.querySelectorAll("[data-fc]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); toggleForecast(b); }));
     const select = () => {
       out.querySelectorAll(".card.route").forEach((c) => c.classList.remove("selected"));
       card.classList.add("selected");
+      smartCommute.check();
       mapShowRoute(it);
       refreshNudges();
     };
@@ -1605,6 +1591,7 @@ function renderRoutes() {
     card.onkeydown = (e) => { if (e.target === card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); select(); } };
     out.appendChild(card);
   });
+  smartCommute.check();
   mapShowRoute(its[0]);
   refreshNudges();
   loadCrowds();
@@ -1844,13 +1831,14 @@ async function renderCommute(force = false) {
         <button class="btn small ghost" id="commuteFlip">⇄ ${toWork ? "To home" : "To work"} instead</button>
         <button class="btn small" id="commuteGo">Details</button>
       </div></div>`;
+    smartCommute.home(it,_stale);
     $("commuteFlip").onclick = () => { commuteFlip = !commuteFlip; renderCommute(true); };
     $("commuteGo").onclick = () => {
       openSheet("planSheet");
       state.from = from === state.here ? null : from;
       $("from").value = from === state.here ? "" : from.name;
       state.to = dest; $("to").value = dest.name; syncStarTo(); updateSaveAs();
-      setWhen("now"); planTrip();
+      state.lastRoutes=null; setOnly("any"); setWhen("now"); planTrip();
       $("routes").scrollIntoView({ behavior: "smooth", block: "start" });
     };
     refreshNudges();
@@ -2099,7 +2087,7 @@ function setupRouteSwipe() {
   });
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { refreshAll(); loadAlerts(); } });
-setInterval(loadAlerts, 120000);
+setInterval(()=>{ if (!document.hidden) loadAlerts(); }, 120000);
 
 // ================= install (PWA) =================
 let deferredPrompt = null;

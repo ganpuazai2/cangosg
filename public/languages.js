@@ -197,6 +197,17 @@ Keep CanGo SG open on screen. We'll keep the screen on, then buzz and beep. Aler
 OK, going|好，出发|Baik, jom|சரி, கிளம்புகிறேன்
 Checking background delivery…|正在检查后台通知…|Menyemak pemberitahuan…|அறிவிப்புகள் சரிபார்க்கப்படுகின்றன…
 Notifications are blocked. Allow them in your browser and device settings to receive background alerts.|通知已被阻止。请在浏览器和设备设置中允许通知以接收后台提醒。|Benarkan pemberitahuan dalam pelayar dan tetapan peranti untuk peringatan latar.|பின்னணி அறிவிப்புகளுக்கு உலாவியிலும் சாதனத்திலும் அனுமதி வழங்கவும்.`);
+  add(`Suggest regular trips|推荐常用行程|Cadangkan perjalanan biasa|வழக்கமான பயணப் பரிந்துரைகள்
+Remember routes you take on this device for 30 days. After two similar days, check for traffic around your usual time while Home is open. Turn off to erase learned routes.|在此设备保存最近30天所选路线。两天有相似出行后，打开首页时会在常用时段查询路况。关闭此选项可删除学习记录。|Simpan laluan pada peranti ini selama 30 hari. Selepas dua hari serupa, trafik disemak pada waktu biasa di halaman utama. Matikan untuk memadam rekod ini.|30 நாட்களுக்கு இந்தச் சாதனத்தில் வழிகளைச் சேமிக்கும். இரண்டு ஒத்த நாட்களுக்குப் பிறகு வழக்கமான நேரத்தில் முகப்பைத் திறந்தால் நிலவரம் தெரியும். அணைத்தால் கற்ற வழிகள் அழியும்.
+Previous report|上一条路况|Laporan sebelumnya|முந்தைய தகவல்
+Next report|下一条路况|Laporan seterusnya|அடுத்த தகவல்
+Diversion|改道|Lencongan|மாற்றுப்பாதை
+Miscellaneous|其他|Lain-lain|மற்றவை
+Unattended Vehicle|无人看管的车辆|Kenderaan ditinggalkan|கைவிடப்பட்ட வாகனம்
+Fire|火灾|Kebakaran|தீ
+Weather|天气|Cuaca|வானிலை
+Plant Failure|设备故障|Kerosakan peralatan|கருவிக் கோளாறு
+Reverse Flow|逆向通行|Aliran songsang|எதிர்த் திசை போக்குவரத்து`);
   function translate(value) {
     if (!index || !value) return value;
     const key=value.replace(/\s+/g," ").trim();

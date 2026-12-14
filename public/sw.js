@@ -3,9 +3,9 @@
 // - Live data (/api/*): always from the network, never cached
 // - Map tiles: cached as you browse (capped)
 
-const VERSION = "gosg-v29";
+const VERSION = "gosg-v30";
 const SHELL = [
-  "/", "/index.html", "/app.js", "/languages.js", "/roads.js", "/connections.js", "/focus.js", "/notify.mjs", "/departure.mjs", "/manifest.webmanifest", "/stops.json", "/services.json",
+  "/", "/index.html", "/app.js", "/languages.js", "/roads.js", "/commute.js", "/smart.js", "/connections.js", "/focus.js", "/notify.mjs", "/departure.mjs", "/manifest.webmanifest", "/stops.json", "/services.json",
   "/icons/icon-192.png", "/icons/apple-touch-icon.png",
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css",
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js",

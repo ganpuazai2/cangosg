@@ -21,7 +21,9 @@
 <script defer src="/connections.js"></script>
 <script defer src="/app.js"></script>
 <script defer src="/languages.js"></script>
+<script defer src="/commute.js"></script>
 <script defer src="/roads.js"></script>
+<script defer src="/smart.js"></script>
 <script defer src="/focus.js"></script>
 <script type="module" src="/notify.mjs"></script>
 <!-- Vercel Web Analytics: turn it on in the Vercel dashboard (Analytics tab); harmless if off -->
@@ -896,7 +898,33 @@ html:lang(ta) .seg button,html:lang(ta) .tabbar button{font-size:11px}
 html:not(:lang(en)) .greet{max-width:70%;line-height:1.45}
 html:not(:lang(en)) .btn{white-space:normal;height:auto;line-height:1.4}
 </style>
-</head>
+<style>
+#bulletin{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+#bulletin #roads{border:0}
+#roads summary{touch-action:pan-y;min-height:86px}
+#roads #roadSeverity{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.03em;margin-left:4px}
+#roads .roadIcon{background:#dcf5fa;color:#14607a;font-weight:900;min-width:39px;text-align:center}
+#roads[data-level="2"] .roadIcon{background:#ffe1de;color:#9b2419}
+#roads[data-level="1"] .roadIcon{background:#ffebc4;color:#8c4800}
+#roadPager{border-top:1px solid var(--line);display:flex;align-items:center;padding:0 9px;gap:2px;color:var(--muted);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+#roadCount{white-space:nowrap}
+#roadPager button{min-width:40px;min-height:42px;border:0;background:transparent;color:var(--ink);font-size:22px}
+#roadPager #roadPlay{font-size:14px}
+#roadPager a{text-align:right;color:var(--accent);margin-left:auto;padding:9px 4px;text-decoration:none}
+#roads[open]+#roadPager{display:none}
+#roadItems article{border-left:3px solid var(--line);padding-left:10px;margin-bottom:5px}
+#roadItems article[data-level="2"]{border-left-color:#ef655b}
+#roadItems article[data-level="1"]{border-left-color:#e8a138}
+#roadItems article.current{background:var(--chip)}
+#usualTrip,.jam:not(:empty),.smartCompare{padding:12px 14px;background:color-mix(in srgb,var(--accent) 8%,var(--card));color:var(--ink);border-radius:14px;line-height:1.45;font-size:14px}
+#usualTrip small,.jam small,.smartCompare small{display:block;margin:4px 0;font-size:13px;color:var(--muted)}
+.jam[data-risk="true"]:not(:empty){background:color-mix(in srgb,#fdaa36 13%,var(--card));border-left:3px solid #eea532}
+#routes .route:not(.selected) .jam:not(:empty){display:block}
+#routes .route:not(.selected) .jam>*:not(:first-child){display:none}
+#usualTrip button,.smartCompare button,.jam button{display:block;margin:8px 0 0;white-space:normal;max-width:100%;text-align:left}
+.smartCompare{margin-bottom:10px}
+#usualTrip b,.jam b{overflow-wrap:anywhere}
+</style></head>
 <body>
 <main>
   <header class="hero">
@@ -939,12 +967,22 @@ html:not(:lang(en)) .btn{white-space:normal;height:auto;line-height:1.4}
       <span><b>Departure alerts</b><small>Get a reminder based on your walk to the stop</small></span><span aria-hidden="true">›</span>
     </button>
     <div id="quickTrips" hidden></div>
+    <div id="usualTrip" hidden></div>
+    <section id="bulletin" aria-label="Traffic updates">
     <details id="roads">
-      <summary><span class="roadIcon" aria-hidden="true">🚦</span><span><b>Traffic updates</b><small id="roadLead">Checking traffic…</small></span></summary>
+      <summary><span class="roadIcon" aria-hidden="true">↗</span><span><b>Traffic updates</b> <small id="roadSeverity"></small><small id="roadLead">Checking traffic…</small></span></summary>
       <div class="roadTools"><small id="roadTime"></small><button class="chip" id="roadRefresh">Refresh</button></div>
       <input type="search" id="roadQuery" placeholder="Search roads or areas" aria-label="Search roads or areas">
       <div id="roadItems"></div>
     </details>
+    <div id="roadPager" hidden>
+      <button id="roadBack" aria-label="Previous report">‹</button>
+      <span id="roadCount"></span>
+      <button id="roadNext" aria-label="Next report">›</button>
+      <button id="roadPlay" aria-label="Pause rotation">Ⅱ</button>
+      <a id="roadMap" target="_blank" rel="noopener noreferrer">View on map ↗</a>
+    </div>
+    </section>
     <section id="commute" hidden aria-labelledby="commuteTitle">
       <h2 id="commuteTitle">My commute</h2>
       <div id="commuteCard"></div>
@@ -1033,6 +1071,7 @@ html:not(:lang(en)) .btn{white-space:normal;height:auto;line-height:1.4}
       <label class="toggle"><input type="checkbox" id="prefBig" /> <span><b>Larger text</b><small>Bigger timings and buttons</small></span></label>
       <label class="toggle"><input type="checkbox" id="prefHaptic" /> <span><b>Vibrate on tap</b><small>A tiny buzz when you press buttons (Android phones)</small></span></label>
       <h3 class="sub-h">Trips</h3>
+      <label class="toggle"><input type="checkbox" id="learnCommutes"><span><b>Suggest regular trips</b><small>Remember routes you take on this device for 30 days. After two similar days, check for traffic around your usual time while Home is open. Turn off to erase learned routes.</small></span></label>
       <label class="toggle"><input type="checkbox" id="prefAccess" /> <span><b>Accessible travel</b><small>Mark wheelchair-accessible buses ♿ and prefer routes with less walking</small></span></label>
       <label class="toggle"><input type="checkbox" id="prefFewer" /> <span><b>Fewer transfers</b><small>Prefer direct buses over faster routes with changes</small></span></label>
     </div>

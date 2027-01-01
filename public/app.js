@@ -233,7 +233,7 @@ function arrivalRows(services, walkMin, stop = {}) {
     const freq = noLive || state.feedDown ? usualFreq(s.service) : "";
     return `<div class="svc"><div class="no">${esc(s.service)}</div><div>
       <div class="times">${times || "<span class='muted'>No timing</span>"}${shaky ? `<span class="tag unstable" title="This bus's timing jumped or doesn't match its GPS. It may not show up as predicted.">timing unstable</span>` : ""}</div>
-      ${freq ? `<div class="freq">${freq}</div>` : ""}</div></div>`;
+      ${[headsign(s, stop), freq].filter(Boolean).map((t) => `<div class="freq">${esc(t)}</div>`).join("")}</div></div>`;
   }).join("");
   const notes = [
     anySched && "* scheduled, bus not tracked live",
@@ -621,6 +621,8 @@ function openRemind(stop, svc) {
   $("timeAlarm").onclick = () => { sh.hidden=true; openFocus(stop,svc); $("focusAlerts").open=true; };
   $("focusFromTime").onclick = () => { sh.hidden = true; openFocus(stop, svc); };
   sh.querySelector("#remTitle").textContent = `Bus ${svc} at ${stop.label || stop.name}`;
+  const bus = homeData[stop.code]?.services.find((x) => x.service === svc);
+  $("remDest").textContent = bus ? headsign(bus, stop) : "";
   sh.hidden = false;
   sh.querySelectorAll("[data-lead]").forEach((b) => (b.onclick = () => { addRemind(stop, svc, +b.dataset.lead); sh.hidden = true; }));
   sh.querySelector("#remCancel").onclick = () => (sh.hidden = true);
@@ -986,7 +988,7 @@ function mapShowBuses(stop, services, fit) {
     seen.add(s.service);
     const m = minsTo(b);
     const html = `<span class="${esc(b.load)}${m <= 1 ? " close" : ""}">${esc(s.service)}<small>${m === 0 ? "Arr" : m + "′"}</small></span>`;
-    const tip = `<b>Bus ${esc(s.service)}</b> · ${m === 0 ? "arriving" : m + " min"}${b.live ? "" : " (scheduled)"}<br>` +
+    const tip = `<b>Bus ${esc(s.service)}</b> ${esc(headsign(s, stop))} · ${m === 0 ? "arriving" : m + " min"}${b.live ? "" : " (scheduled)"}<br>` +
       `${{ SEA: "🟢 Seats available", SDA: "🟡 Standing room", LSD: "🔴 Very full" }[b.load] || ""}` +
       `${b.type === "DD" ? " · Double deck" : b.type === "BD" ? " · Bendy bus" : ""}${b.wab ? " · ♿" : ""}`;
     let mk = map.busMk[s.service];
@@ -1974,6 +1976,12 @@ async function getStops() {
   } catch { return []; }
   return stopsData;
 }
+// Where a bus is heading, from the last stop of its trip (needs the stop list loaded)
+function headsign(svc, stop) {
+  const end = svc.dest && stopsData?.find((s) => s.code === svc.dest);
+  if (!end) return "";
+  return svc.loop ? `Loop, back to ${end.name}` : svc.dest === stop.code ? "Ends here" : `to ${end.name}`;
+}
 async function findNearby(lat, lng) {
   const all = await getStops();
   if (all.length) {
@@ -1998,7 +2006,7 @@ async function showArrivals(stop, dock = false) {
   if (first) box.innerHTML = skeleton(1, `Loading ${stop.name}`);
   box.dataset.code = stop.code;
   try {
-    const { services, ts, _stale } = await api(`/api/arrivals?stop=${stop.code}`);
+    const [{ services, ts, _stale }] = await Promise.all([api(`/api/arrivals?stop=${stop.code}`), getStops()]);
     if (state.activeStop?.code !== stop.code) return;
     if (!_stale) observeEta(stop, services);
     const walk = walkMins(stop);
@@ -2425,7 +2433,7 @@ function setupSearch() {
     const boards = await Promise.all(stops.map((s) => api(`/api/arrivals?stop=${s.code}`).catch(() => null)));
     if (request !== seq) return;
     const rows = stops.flatMap((s, i) => upcoming(boards[i]?.services || []).filter((x) => x.service === svc)
-      .map((x) => ({ ...stopItem(s), sub: [x.next.map((b) => fmtMins(minsTo(b))).join(", "), walkText(s)].filter(Boolean).join(" · ") })));
+      .map((x) => ({ ...stopItem(s), sub: [headsign(x, s), x.next.map((b) => fmtMins(minsTo(b))).join(", "), walkText(s)].filter(Boolean).join(" · ") })));
     show([[`Bus ${esc(svc)} near you`, rows]], boards.some(Boolean) ? `Bus ${esc(svc)} has no timings at the stops near you right now.` : "Couldn't load bus times. Try again when online.");
   }
   results.onclick = (e) => { const btn = e.target.closest("button"); if (btn) actions[+btn.dataset.match](); };

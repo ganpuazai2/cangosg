@@ -13,6 +13,7 @@ Plain-language record of every change to the app, newest first.
 - Tap a bus to see it on the map. Hold it to set an alert or pin it to the top.
 - Train status and traffic now share one line. Tap it for all the reports.
 - **One search** finds bus stops, bus numbers and places. A bus number shows where it stops near you, with times.
+- **Where each bus is heading** ("to Tampines Int") in bus search, the stop sheet, the map and the alert sheet.
 - **Every stop has its own link** (`/?stop=76139`) to bookmark or share.
 - Nearby shows the next five buses under each stop.
 - Far stops show the distance instead of a walking time, and the stop sheet says why some times are crossed out.

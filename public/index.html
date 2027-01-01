@@ -915,6 +915,8 @@ body.big .g-info,body.big .g-open small,body.big .g-tip{font-size:16px}
 .t.miss{text-decoration:line-through;text-decoration-thickness:2px}
 .miss-note{margin:8px 0 0;font-size:14px;color:var(--muted)}
 
+#remDest{margin:0}#remDest:empty{display:none}
+.stop-shortcuts .btn{min-width:0;padding-inline:6px}
 /* Search sheet */
 #planOpen{flex:1}
 #searchSheet #finder{display:flex;flex-direction:column;flex:1;min-height:0;margin-top:10px}
@@ -1242,6 +1244,7 @@ body.big .g-info,body.big .g-open small,body.big .g-tip{font-size:16px}
     <div class="grab" aria-hidden="true"></div>
     <p class="sheet-k">🔔 Remind me</p>
     <h3 id="remTitle"></h3>
+    <p id="remDest" class="muted"></p>
     <div class="walk-editor"><label for="walkTime">My walk to this stop</label>
       <select id="walkTime"></select>
       <small>Used for departure estimates on Home. Saved on this device.</small>

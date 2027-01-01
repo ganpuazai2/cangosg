@@ -18,6 +18,8 @@ export default async function handler(req, res) {
       .map((s) => ({
         service: s.ServiceNo,
         operator: s.Operator,
+        dest: s.NextBus?.DestinationCode || "", // last stop of this trip
+        loop: !!s.NextBus?.DestinationCode && s.NextBus.DestinationCode === s.NextBus.OriginCode,
         next: [s.NextBus, s.NextBus2, s.NextBus3]
           .filter((b) => b && b.EstimatedArrival)
           .map((b) => ({

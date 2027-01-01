@@ -218,6 +218,7 @@ Hari Raya Puasa|开斋节|Hari Raya Puasa|நோன்புப் பெரு�
 National Day|国庆日|Hari Kebangsaan|தேசிய நாள்
 Deepavali|屠妖节|Deepavali|தீபாவளி`);
   add(`Too late|来不及|Terlepas|தாமதம்
+Ends here|终点站|Tamat di sini|இங்கே முடிகிறது
 Go now|现在出发|Gerak kini|இப்போது செல்க
 then|之后|kemudian|பின்
 Seats|有座位|Duduk|இருக்கை
@@ -285,6 +286,8 @@ Type a stop name, road, bus number, place or postal code.|输入站名、路名�
       .replace(/^Leave in (\d+)m$/,(_,n)=>pick(n+"分钟后出发","Gerak "+n+"m",n+" நிமி"))
       .replace(/^Leave /,pick("出发 ","Bertolak ","புறப்பாடு "))
       .replace("→ arrive ",pick("→ 到达 ","→ tiba ","→ வருகை "))
+      .replace(/^Ends here · /,()=>dictionary.get("ends here")[index]+" · ")
+      .replace(/^Loop, back to /,pick("环线，返回 ","Gelung, kembali ke ","சுற்று, மீண்டும் "))
       .replace(/^to the bus stop/,pick("前往巴士站","ke hentian bas","பேருந்து நிறுத்தம்"))
       .replace(/^to /,pick("前往 ","ke ","இலக்கு "))
       .replace(/, (\d+) stops?/,(_,n)=>pick("，"+n+" 站",", "+n+" hentian",", "+n+" நிறுத்தங்கள்"))

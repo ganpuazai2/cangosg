@@ -186,12 +186,12 @@ el("alarmPick").onclick=()=>{
   el("alertIntro").close();
   el("stopQuery").dataset.pick="alarm";
   el("stopQuery").placeholder="Search for your alert stop";
-  el("stopQuery").focus();
+  openSheet("searchSheet");
 };
 document.addEventListener("click",e=>{
   if(el("stopQuery").dataset.pick && !e.target.closest("#finder,#alarmPick")){
     delete el("stopQuery").dataset.pick;
-    el("stopQuery").placeholder="Stop name, road or code";
+    el("stopQuery").placeholder="Bus stop, bus number or place";
   }
 });
 function testReceived(){

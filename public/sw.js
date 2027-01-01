@@ -3,7 +3,7 @@
 // - Live data (/api/*): always from the network, never cached
 // - Map tiles: cached as you browse (capped)
 
-const VERSION = "gosg-v34";
+const VERSION = "gosg-v35";
 const SHELL = [
   "/", "/index.html", "/app.js", "/languages.js", "/festive.js", "/roads.js", "/commute.js", "/smart.js", "/connections.js", "/focus.js", "/notify.mjs", "/departure.mjs", "/journey.mjs", "/manifest.webmanifest", "/stops.json", "/services.json",
   "/icons/icon-192.png", "/icons/apple-touch-icon.png",

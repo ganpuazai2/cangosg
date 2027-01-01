@@ -217,6 +217,48 @@ Chinese New Year|农历新年|Tahun Baharu Cina|சீனப் புத்த�
 Hari Raya Puasa|开斋节|Hari Raya Puasa|நோன்புப் பெருநாள்
 National Day|国庆日|Hari Kebangsaan|தேசிய நாள்
 Deepavali|屠妖节|Deepavali|தீபாவளி`);
+  add(`Too late|来不及|Terlepas|தாமதம்
+Go now|现在出发|Gerak kini|இப்போது செல்க
+then|之后|kemudian|பின்
+Seats|有座位|Duduk|இருக்கை
+Standing|仅站位|Berdiri|நிற்க
+Full|已满|Penuh|நிறைவு
+Single|单层|1 tingkat|ஒற்றை
+Double|双层|2 tingkat|இரட்டை
+Bendy|铰接|Gandeng|இணைப்பு
+You're here|您在此站|Anda di sini|இங்கே உள்ளீர்கள்
+✓ Trains normal|✓ 地铁正常|✓ MRT normal|✓ ரயில்கள் இயல்பு
+⚠ MRT disruption|⚠ 地铁受阻|⚠ Gangguan MRT|⚠ MRT தடை
+Checking MRT…|正在查询地铁…|Menyemak MRT…|MRT சரிபார்க்கிறது…
+MRT status unavailable|地铁状态不可用|Status MRT tiada|MRT நிலை தெரியவில்லை
+📍 Near me|📍 我附近|📍 Dekat saya|📍 என் அருகில்
+Tap a bus to see it on the map. Hold it to set an alert or pin it.|点按巴士可在地图上查看；长按可设置提醒或置顶。|Ketik bas untuk lihat di peta. Tekan lama untuk peringatan atau pin.|வரைபடத்தில் பார்க்கத் தட்டவும். நினைவூட்டல் அல்லது பின் செய்ய அழுத்திப் பிடிக்கவும்.
+📌 Pin to the top|📌 置顶|📌 Pin di atas|📌 மேலே பின் செய்க
+Unpin from the top|取消置顶|Nyahpin|பின்னை நீக்கு
+Crossed out: leaves before you can walk there|划线：步行赶不上的班次|Dipotong: bertolak sebelum anda sempat tiba|கோடிட்டவை: நீங்கள் நடந்து சேரும் முன் புறப்படும்
+Stop, bus number or place|车站、巴士号码或地点|Hentian, nombor bas atau tempat|நிறுத்தம், பேருந்து எண், இடம்
+Bus stop, bus number or place|巴士站、巴士号码或地点|Hentian bas, nombor bas atau tempat|நிறுத்தம், பேருந்து எண் அல்லது இடம்
+Find a bus stop, bus number or place|查找巴士站、巴士号码或地点|Cari hentian bas, nombor bas atau tempat|நிறுத்தம், பேருந்து எண் அல்லது இடத்தைத் தேடுக
+Search stops, buses and places|搜索车站、巴士和地点|Cari hentian, bas dan tempat|நிறுத்தம், பேருந்து, இடங்களைத் தேடுக
+Search|搜索|Cari|தேடல்
+Your stops|您的车站|Hentian anda|உங்கள் நிறுத்தங்கள்
+Buses|巴士|Bas|பேருந்துகள்
+Bus stops|巴士站|Hentian bas|பேருந்து நிறுத்தங்கள்
+Places|地点|Tempat|இடங்கள்
+Plan a trip|规划行程|Rancang perjalanan|பயணத்தைத் திட்டமிடுக
+Share|分享|Kongsi|பகிர்
+Share a link to this stop|分享此站链接|Kongsi pautan hentian ini|இந்த நிறுத்தத்தின் இணைப்பைப் பகிர்க
+Link copied. Bookmark it to open this stop directly|链接已复制。加入书签可直接打开此站|Pautan disalin. Tandakannya untuk buka hentian ini terus|இணைப்பு நகலெடுக்கப்பட்டது. நேரடியாகத் திறக்கப் புத்தகக்குறியிடுங்கள்
+We couldn't find that bus stop|找不到该巴士站|Hentian bas itu tidak ditemui|அந்த நிறுத்தம் கிடைக்கவில்லை
+Times at stops near you|附近车站的到站时间|Masa di hentian berdekatan|அருகிலுள்ள நிறுத்தங்களில் நேரம்
+See where this bus stops near you|查看此巴士在您附近的车站|Lihat hentian bas ini berdekatan anda|இப்பேருந்து அருகில் நிற்கும் இடங்கள்
+Checking stops near you…|正在查询附近车站…|Menyemak hentian berdekatan…|அருகிலுள்ள நிறுத்தங்கள் சரிபார்க்கப்படுகின்றன…
+Searching places…|正在搜索地点…|Mencari tempat…|இடங்கள் தேடப்படுகின்றன…
+No match. Check the spelling, or try a postal code.|没有匹配。请检查拼写或输入邮政编码。|Tiada padanan. Semak ejaan atau cuba poskod.|பொருத்தமில்லை. எழுத்துகளைச் சரிபார்க்கவும் அல்லது அஞ்சல் குறியீட்டை முயலவும்.
+Couldn't search places. Try again when online.|无法搜索地点。请联网后重试。|Tidak dapat mencari tempat. Cuba lagi apabila dalam talian.|இடங்களைத் தேட முடியவில்லை. இணையம் வந்ததும் முயலவும்.
+Couldn't load bus times. Try again when online.|无法加载巴士时间。请联网后重试。|Tidak dapat memuat masa bas. Cuba lagi apabila dalam talian.|பேருந்து நேரங்களைப் பெற முடியவில்லை. இணையம் வந்ததும் முயலவும்.
+Couldn't load times|无法加载时间|Gagal memuat masa|நேரம் கிடைக்கவில்லை
+Type a stop name, road, bus number, place or postal code.|输入站名、路名、巴士号码、地点或邮政编码。|Taip nama hentian, jalan, nombor bas, tempat atau poskod.|நிறுத்தம், சாலை, பேருந்து எண், இடம் அல்லது அஞ்சல் குறியீட்டை உள்ளிடுக.`);
   function translate(value) {
     if (!index || !value) return value;
     const key=value.replace(/\s+/g," ").trim();
@@ -247,6 +289,10 @@ Deepavali|屠妖节|Deepavali|தீபாவளி`);
       .replace(/^to /,pick("前往 ","ke ","இலக்கு "))
       .replace(/, (\d+) stops?/,(_,n)=>pick("，"+n+" 站",", "+n+" hentian",", "+n+" நிறுத்தங்கள்"))
       .replace(/, about /,pick("，约 ",", kira-kira ",", சுமார் "))
+      .replace(/(\d+) min walk/,(_,n)=>pick("步行 "+n+" 分钟","jalan "+n+" min",n+" நிமிட நடை"))
+      .replace(/(\d) km away/,(_,n)=>n+pick(" 公里外"," km jauhnya"," கிமீ தொலைவு"))
+      .replace(/^Show all (\d+) buses$/,(_,n)=>pick("显示全部 "+n+" 路巴士","Tunjuk semua "+n+" bas","எல்லா "+n+" பேருந்துகளும்"))
+      .replace(/^Bus (\w+) near you$/,(_,n)=>pick("附近的 "+n+" 路巴士","Bas "+n+" berdekatan","அருகில் பேருந்து "+n))
       .replace(/(\d+) min\b/g,(_,n)=>pick(n+" 分钟",n+" min",n+" நிமி"))
       .replace(/^Live bus /,pick("实时巴士 ","Bas langsung ","நேரடிப் பேருந்து "))
       .replace(/^BUS (?=\d)/i,translateBus()+" ")

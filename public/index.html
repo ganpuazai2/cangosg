@@ -8,6 +8,8 @@
 <meta name="theme-color" content="#0d7377" media="(prefers-color-scheme: light)" />
 <meta name="theme-color" content="#0b4f52" media="(prefers-color-scheme: dark)" />
 <link rel="manifest" href="/manifest.webmanifest" />
+<!-- A stop's own link: without the manifest, Add to Home Screen saves this address instead of "/" -->
+<script>if (/^\?stop=\d{5}$/.test(location.search)) document.querySelector("[rel=manifest]").remove();</script>
 <link rel="icon" href="/icons/icon-192.png" />
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -181,7 +183,6 @@
   .nudge.go { background: color-mix(in srgb, var(--ok) 14%, var(--card)); color: var(--ok); }
   .nudge.run { background: color-mix(in srgb, var(--bad) 14%, var(--card)); color: var(--bad); animation: urge 1.6s ease-in-out infinite; }
   .nudge small { display: block; font-weight: 400; color: var(--muted); font-size: 14px; margin-top: 2px; }
-  @keyframes urge { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--bad) 22%, transparent); } }
 
   /* ---------- stop cards with the LED board ---------- */
   .stop-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -477,49 +478,11 @@
             background-image: radial-gradient(rgba(255,255,255,.035) 1px, transparent 1.2px); background-size: 5px 5px; }
   .glance.ask { background: var(--card); color: var(--ink); border-color: var(--line); display: grid; gap: 10px; }
   .glance.ask p { margin: 0; }
-  .g-head { display: grid; gap: 1px; padding-right: 44px; cursor: pointer; }
-  .g-head b { font-size: 19px; font-weight: 800; letter-spacing: -0.01em; }
-  .g-head small { color: var(--panel-muted); font-size: 13px; }
-  .g-head .code { background: var(--panel-ink); color: var(--panel); }
-  .g-badge { justify-self: start; font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; margin-bottom: 4px; }
-  .g-badge.near { background: color-mix(in srgb, var(--sky) 30%, transparent); color: #9cc7ff; }
-  .g-badge.fav { background: rgba(255, 178, 30, .18); color: var(--led); }
-  .g-star { position: absolute; right: 6px; top: 6px; color: var(--panel-muted); }
-  .g-board { margin-top: 8px; }
-  .g-row { display: grid; grid-template-columns: 76px auto 1fr; grid-template-areas: "no big more" "track track track"; align-items: center;
-           column-gap: 12px; padding: 9px 0 6px; border-top: 1px solid var(--panel-line); }
-  .g-row:first-child { border-top: 0; }
-  .g-row.pinned { background: linear-gradient(90deg, rgba(255,178,30,.08), transparent 60%); margin: 0 -14px; padding-inline: 14px; }
-  .g-no { grid-area: no; justify-self: start; border: 0; background: var(--panel-2); color: var(--panel-ink); font-size: 20px; font-weight: 800;
-          padding: 6px 10px; border-radius: 10px; min-width: 64px; position: relative; overflow: hidden; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  .g-no::after { content: ""; position: absolute; inset: auto 0 0 0; height: 3px; background: var(--led); transform: scaleX(0); transform-origin: left; }
-  .g-no.holding::after { transform: scaleX(1); transition: transform .5s linear; }
-  .g-big { grid-area: big; font: 900 44px/1 var(--dot); color: var(--led); text-shadow: 0 0 14px var(--led-glow); font-variant-numeric: tabular-nums; min-width: 2.2ch; }
-  .g-big.sched { color: var(--led-dim); text-shadow: none; }
-  .g-big.miss { opacity: .35; text-shadow: none; }
-  .g-big.arr { animation: arrive 1.1s steps(2, jump-none) infinite; }
-  .g-big.tick { animation: pulse .7s cubic-bezier(.2,.8,.2,1); }
-  .g-big.tick.later { animation: pulseLate 1.4s ease-out; }
-  .g-more { grid-area: more; display: flex; gap: 12px; align-items: center; font: 700 20px/1 var(--dot); color: var(--led-dim); }
-  .g-more .sched::after { content: "*"; font-family: var(--ui); font-size: 12px; }
-  .g-go { margin-left: auto; font: 800 12px/1 var(--ui); color: #052016; background: #49e0a0; padding: 5px 9px; border-radius: 999px; animation: urge 1.6s ease-in-out infinite; }
-  .g-track { grid-area: track; position: relative; height: 18px; margin: 6px 22px 0 4px; }
-  .g-track b { position: absolute; left: 0; right: 0; top: 8px; height: 2px; border-radius: 1px; background: linear-gradient(90deg, transparent, var(--panel-line) 20%, var(--panel-muted)); }
-  .g-track i { position: absolute; top: 3px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--led); border: 2px solid var(--panel);
-               transition: left 1.2s cubic-bezier(.4,0,.2,1); }
   /* crowding uses shape as well as colour (colourblind-safe):
      seats = filled circle, standing = half-filled circle, packed = filled square */
-  .t i.SEA, .g-track i.SEA { background: #2fd07f; border-radius: 50%; }
-  .t i.SDA, .g-track i.SDA { background: linear-gradient(90deg, #f2b630 50%, transparent 50%); box-shadow: inset 0 0 0 1.5px #f2b630; border-radius: 50%; }
-  .t i.LSD, .g-track i.LSD { background: #ff5d47; border-radius: 2px; }
-  .g-track i.SDA { background-color: var(--panel); }
-  .g-track i.later { opacity: .55; transform: scale(.8); }
-  .g-track em { position: absolute; right: -22px; top: -2px; font-style: normal; font-size: 15px; }
-  .g-all { color: var(--led); margin-top: 2px; }
-  .g-big .rng { font-size: .62em; margin-left: 1px; }
-  .g-row .tag.unstable { grid-area: more; justify-self: end; background: rgba(255, 120, 80, .16); color: #ff9b70; }
-  .g-row.shaky .g-more { padding-right: 76px; }
-  .g-label { font-size: 12px; font-weight: 700; color: var(--panel-muted); }
+  .t i.SEA { background: #2fd07f; border-radius: 50%; }
+  .t i.SDA { background: linear-gradient(90deg, #f2b630 50%, transparent 50%); box-shadow: inset 0 0 0 1.5px #f2b630; border-radius: 50%; }
+  .t i.LSD { background: #ff5d47; border-radius: 2px; }
   .edit-favs { align-self: flex-end; }
   .fav-edit { display: grid; gap: 8px; animation: drop .18s ease-out; }
   .fav-edit li { display: grid; grid-template-columns: auto 1fr auto auto auto; gap: 6px; align-items: center; background: var(--card); border: 1px solid var(--line);
@@ -531,7 +494,6 @@
   .fav-edit button:disabled { opacity: .3; }
   .fav-edit .del { color: var(--bad); }
   .fav-edit small { color: var(--muted); font-size: 13px; }
-  .g-tip { margin: 4px 0 0; font-size: 12px; color: var(--panel-muted); }
   .glance .updated { color: var(--panel-muted); }
   .glance .muted { color: var(--panel-muted); }
   .skel-rows { display: grid; gap: 10px; margin-top: 10px; }
@@ -545,8 +507,6 @@
   .svc.lit { background: rgba(255, 178, 30, .12); margin: 0 -12px; padding-inline: 12px; }
 
   /* ---------- "remind me" ---------- */
-  .g-big, .g-more { cursor: pointer; }
-  .g-row.reminded .g-no::before { content: "🔔"; position: absolute; top: -2px; right: -2px; font-size: 12px; }
   .svc { cursor: pointer; }
   .remind-bar { display: grid; gap: 6px; }
   .rem { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--r-md); background: color-mix(in srgb, var(--sun) 16%, var(--card));
@@ -679,34 +639,9 @@
   .glance.ask .btn { width: 100%; }
 
   /* home cards: type + occupancy, swipe actions, buses rolling in */
-  .g-row { grid-template-columns: 92px auto 1fr; position: relative; touch-action: pan-y; transition: transform .25s cubic-bezier(.3,.7,.3,1); background: var(--panel); }
-  .g-row.drag { transition: none; }
-  .g-id { grid-area: no; display: grid; gap: 4px; justify-items: start; align-self: center; }
-  .g-id .g-no { grid-area: auto; }
-  .occ.SEA, .occ.SDA, .occ.LSD { background: none; }
-  .g-meta { flex-wrap: wrap; row-gap: 2px; max-width: 92px; }
-  .g-meta { font-size: 11px; font-weight: 700; color: var(--panel-muted); white-space: nowrap; display: flex; gap: 6px; align-items: center; }
-  .occ { display: inline-flex; align-items: center; gap: 3px; }
-  .occ::before { content: ""; width: 9px; height: 9px; display: inline-block; }
-  .occ.SEA { color: #49e0a0; } .occ.SEA::before { background: #2fd07f; border-radius: 50%; }
-  .occ.SDA { color: #f5c451; } .occ.SDA::before { background: linear-gradient(90deg, #f2b630 50%, transparent 50%); box-shadow: inset 0 0 0 1.5px #f2b630; border-radius: 50%; }
-  .occ.LSD { color: #ff8a75; } .occ.LSD::before { background: #ff5d47; border-radius: 1px; }
-  .g-big { font-size: 50px; }
-  .g-big.soon { color: #49e0a0; text-shadow: 0 0 14px rgba(73,224,160,.45); }
-  .g-big.late { color: #ffb21e; }
-  .g-board { position: relative; }
-  .g-wrap { position: relative; overflow: hidden; margin: 0 -14px; padding: 0 14px; }
-  .g-wrap::before, .g-wrap::after { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; font-size: 13px; font-weight: 800; padding: 0 18px; opacity: 0; transition: opacity .15s; }
-  .g-wrap::before { content: "📌 Pin"; left: 0; right: 50%; background: linear-gradient(90deg, rgba(255,178,30,.35), transparent); color: var(--led); }
-  .g-wrap::after { content: "🔔 Remind"; right: 0; left: 50%; justify-content: flex-end; background: linear-gradient(270deg, rgba(79,209,197,.35), transparent); color: #7ff0e4; }
-  .g-wrap.sw-r::before, .g-wrap.sw-l::after { opacity: 1; }
-  .g-wrap.fresh .g-row { animation: rollIn .5s cubic-bezier(.2,.8,.2,1) both; }
-  .g-wrap.fresh:nth-child(2) .g-row { animation-delay: .07s; } .g-wrap.fresh:nth-child(3) .g-row { animation-delay: .14s; } .g-wrap.fresh:nth-child(n+4) .g-row { animation-delay: .21s; }
-  @keyframes rollIn { from { transform: translateX(40px); opacity: 0; } }
   .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #2fd07f; margin-right: 6px; vertical-align: 1px; box-shadow: 0 0 0 0 rgba(47,208,127,.6); animation: mePulse 2s infinite; }
   .live-dot.old { background: #f2b630; animation: none; }
   .glance .updated, .card .updated { display: flex; align-items: center; }
-  .g-go { background: #49e0a0; }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
     .route-line { stroke-dashoffset: 0; }
@@ -726,13 +661,6 @@
   #stopQuery{padding:15px 42px 15px 46px;font-size:16px;box-shadow:0 5px 18px #002e4010;border-radius:17px}
   #finder svg{position:absolute;top:16px;left:16px;width:21px;color:var(--accent)}
   #clearQuery{position:absolute;top:4px;right:6px;border:none;background:none;color:var(--muted);width:44px;height:44px;font-size:23px}
-  #stopMatches{background:var(--card);padding:8px 12px;border:1px solid var(--line);border-radius:16px;margin-top:5px;max-height:min(42dvh,350px);overflow:auto;overscroll-behavior:contain}
-  #stopMatches button,.journey button{display:flex;align-items:center;gap:12px;width:100%;background:none;color:var(--ink);border:0;text-align:left;min-height:48px;padding:10px 4px;font-size:16px}
-  #stopMatches button+button,.journey+.journey{border-top:1px solid var(--line)}
-  #stopMatches button:hover,.journey button:hover{background:var(--chip)}
-  #stopMatches span{font:700 14px monospace;letter-spacing:.04em;padding:6px;border-radius:8px;color:var(--accent-ink);background:var(--accent)}
-  #stopMatches b{flex:1}
-  #stopMatches small,.journey small{display:block;color:var(--muted);font-weight:400}
   #homeAsk{box-shadow:0 10px 34px #092a3d0d;padding:14px 18px;gap:14px}
   #homeAsk b{font-size:22px;letter-spacing:-.03em}
   #homeAsk .muted{display:inline-block;color:var(--muted);font-size:15px;max-width:32ch;margin-top:5px}
@@ -748,21 +676,9 @@
   #saveJourney{margin:8px 0;color:var(--accent)}
   #saveJourney[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
   #rideSteps{font-size:13px;font-weight:700;margin-bottom:8px;padding-bottom:5px;background:linear-gradient(to right,var(--rc) var(--done),var(--panel-line) 0) bottom/100% 3px no-repeat}
-  #homeList .glance{--panel:#102331;--panel-2:#203949;--panel-muted:#b0c4d1;--panel-line:#2d4657;background:linear-gradient(152deg,#173443,#0a1925 72%);box-shadow:0 10px 28px #061d3221}
-  .g-head b{font-size:22px;letter-spacing:-.025em}
-  .g-head .code{margin-right:7px}
-  .g-row{background:none;grid-template-areas:"no big more" "no big hint" "track track track";grid-template-columns:86px minmax(66px,auto) 1fr;column-gap:8px}
-  .g-id{align-self:center}
-  .g-big,.g-more{font-family:var(--ui);font-variant-numeric:tabular-nums;text-shadow:none}
-  .g-big{font-size:clamp(29px,9vw,40px);letter-spacing:-.045em;color:#fff}
-  .g-big.soon,.g-big.arr{color:#68efbe}
-  .g-more,.g-row.shaky .g-more{justify-content:flex-end;font-size:17px;gap:8px;padding:0;color:#cedee8}
-  .g-go,.g-row .tag.unstable{grid-area:hint;justify-self:end;font-size:12px;animation:none;padding:5px 8px;white-space:nowrap}
-  .g-meta{font-size:12px}
-  .g-track{margin-top:4px}
   .where{gap:10px}
   .tabbar button[aria-current=page]::before{width:60px}
-  @media(max-width:365px){.g-row{grid-template-columns:74px minmax(54px,auto) 1fr;gap:4px}.g-go{font-size:11px;padding:4px}.g-meta{font-size:11px}.g-no{font-size:17px}.g-more{font-size:15px}.greet b{font-size:17px}}
+  @media(max-width:365px){.greet b{font-size:17px}}
   @media(prefers-reduced-motion:reduce){.train{animation:none}}
   #bufferChoices{padding:12px 0;font-size:15px}
   #bufferChoices div{display:flex;gap:6px;margin:7px 0}
@@ -775,21 +691,14 @@
   .connect .tight{border-left:3px solid #e78a38;padding-left:9px}
   .connect div+div{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
   .route:not(.selected) .connect,.connect:empty{display:none}
-  .g-more:not(:empty)::before{content:"Then";font:500 11px var(--ui);color:var(--panel-muted)}
-  @media(max-width:370px){.g-more:not(:empty)::before{display:none}}
   .walk-editor{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px;margin:14px 0;font-weight:700}
   .walk-editor small{grid-column:1/-1;color:var(--muted);font-weight:400}
   #walkTime{background:var(--chip);color:var(--ink);font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px}
   .connect .outcome{margin-top:10px;color:var(--ink);font-size:15px}
-  .g-go.tight{background:#ffd683;color:#422200}
-  .g-go{cursor:pointer}
   .connect [data-source]{display:inline-block;padding:2px 6px;font-size:12px;border-radius:6px;background:var(--card);font-weight:700}
   .connect [data-source=live]{color:var(--ok)}
-  .g-more span{font-variant-numeric:tabular-nums}
   #remindSheet .sheet-card{overflow-y:auto}
   #focusStop,#focusFromTime{flex:none;min-height:44px;padding:10px;margin-bottom:8px}
-  .focus-open{position:absolute;top:9px;right:54px;color:#a0f4df;background:#123e46;border:1px solid #377078;border-radius:22px;min-height:40px;padding:0 11px;font-size:14px;font-weight:700}
-  .g-head .g-badge{margin-bottom:16px}
   body:has(#focusView[open]){overflow:hidden}
   #focusView{--signal:#71f1c1;box-sizing:border-box;inset:0;margin:0;padding:0;max-width:none;max-height:none;width:100%;height:100vh;height:100dvh;border:none;overflow:auto;background:radial-gradient(ellipse at 50% 36%,#144651 0,#0a2636 46%,#071823 90%);color:#f2fcfb;color-scheme:dark;overscroll-behavior:contain}
   #focusView[data-phase=go]{--signal:#ffe299}
@@ -816,7 +725,7 @@
   .focus-options select{display:block;width:100%;margin-top:6px}
   #focusRefresh{white-space:nowrap}
   .focus-inner>small{text-align:center}
-  @media(max-width:360px){.focus-inner{padding-inline:14px}.focus-open{right:45px;padding:0 8px;font-size:13px}.g-badge{font-size:10px}}
+  @media(max-width:360px){.focus-inner{padding-inline:14px}}
   @media(prefers-reduced-motion:reduce){#focusArc{transition:none}}
   @media(max-height:750px){
     .focus-inner{gap:9px;padding-block:calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-bottom))}
@@ -878,15 +787,6 @@
 .langChoice:focus-within{outline:2px solid white}
 #locale{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 @media(max-width:360px){header.hero .wordmark{font-size:19px;gap:4px}.topTools{gap:4px}.langChoice{padding:9px 6px}}
-#roads{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:0 13px}
-#roads summary{cursor:pointer;list-style:none;min-height:64px;padding:10px 0}
-#roads summary::-webkit-details-marker{display:none}
-#roads summary:after{content:"⌄";margin-left:auto;font-size:22px}
-#roads[open] summary:after{transform:rotate(180deg)}
-.roadIcon{background:var(--chip);border-radius:13px;font-size:19px;padding:9px}
-#roads[data-jam=true] .roadIcon{background:#ffb45445}
-#roads small{display:block;color:var(--muted);line-height:1.4;font-size:13px}
-#roadLead{margin-top:3px;display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .roadTools{justify-content:space-between;margin-bottom:9px}
 #roadQuery{width:100%;background:var(--chip);color:var(--ink);padding:10px;border-radius:12px;border:1px solid var(--line);font-size:16px}
 #roadItems{max-height:48vh;overflow:auto;margin:8px 0}
@@ -900,25 +800,12 @@ html:not(:lang(en)) .greet{max-width:70%;line-height:1.45}
 html:not(:lang(en)) .btn{white-space:normal;height:auto;line-height:1.4}
 </style>
 <style>
-#bulletin{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
-#bulletin #roads{border:0}
-#roads summary{touch-action:pan-y;min-height:86px}
 .roadCopy{flex:1;min-width:0}
-.roadHeading{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap}
-#roads #roadStamp{font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
-#roads #roadSeverity{font-size:11px;font-weight:800;letter-spacing:.03em}
-#roads[data-level="2"] #roadSeverity{color:var(--warn)}
-#roads #roadLead{min-height:2.8em}
-#roads[open] #roadLead{-webkit-line-clamp:unset}
-#roads .roadIcon{background:#dcf5fa;color:#14607a;font-weight:900;min-width:39px;text-align:center}
-#roads[data-level="2"] .roadIcon{background:#ffe1de;color:#9b2419}
-#roads[data-level="1"] .roadIcon{background:#ffebc4;color:#8c4800}
 #roadPager{border-top:1px solid var(--line);display:flex;align-items:center;padding:0 9px;gap:2px;color:var(--muted);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
 #roadCount{white-space:nowrap}
 #roadPager button{min-width:40px;min-height:42px;border:0;background:transparent;color:var(--ink);font-size:22px}
 #roadPager #roadPlay{font-size:14px}
 #roadPager a{text-align:right;color:var(--accent);margin-left:auto;padding:9px 4px;text-decoration:none}
-#roads[open]+#roadPager{display:none}
 #roadItems article{border-left:3px solid var(--line);padding-left:10px;margin-bottom:5px}
 #roadItems article[data-level="2"]{border-left-color:#ef655b}
 #roadItems article[data-level="1"]{border-left-color:#e8a138}
@@ -966,7 +853,84 @@ header.hero .tapBurst{position:absolute;z-index:0;width:120px;height:120px;margi
   @keyframes celebrate{0%,100%{opacity:0;transform:scale(.1)}9%{opacity:1}31%{opacity:.85;transform:scale(.91)}54%,99%{opacity:0;transform:translateY(4px) scale(1.08)}}
   @keyframes glow{from{transform:scale(.92,.88) rotate(-6deg)}to{transform:scale(1,1.04) rotate(7deg)}}
 }
-</style></head>
+</style><style>
+/* One line: trains, then the worst traffic report */
+#bulletin{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+#roads{padding:0 12px}
+#roads summary{cursor:pointer;list-style:none;min-height:46px;touch-action:pan-y}
+#roads summary::-webkit-details-marker{display:none}
+#roads summary:after{content:"›";font-size:22px;line-height:1;color:var(--muted);transform:rotate(90deg)}
+#roads[open] summary:after{transform:rotate(-90deg)}
+.roadIcon{flex:none;width:24px;line-height:24px;text-align:center;border-radius:8px;font-size:14px;font-weight:900;background:#dcf5fa;color:#14607a}
+#roads[data-level="2"] .roadIcon{background:#ffe1de;color:#9b2419}
+#roads[data-level="1"] .roadIcon{background:#ffebc4;color:#8c4800}
+.roadCopy{flex:1;min-width:0;display:flex;gap:8px;align-items:center;font-size:14px}
+#railState{flex:none}
+#roadLead{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#roads small{color:var(--muted);font-size:13px}
+#roads:not([open])+#roadPager{display:none}
+
+/* Home: stop chips, then one line per bus */
+#stopTabs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;position:relative;margin:0 -16px 10px;padding:2px 16px}
+#stopTabs::-webkit-scrollbar{display:none}
+#stopTabs .chip{flex:none;min-height:44px;font-size:15px;font-weight:700}
+#stopTabs [aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+#homeList .glance{--panel-2:var(--chip);--panel-line:var(--line);background:var(--card);color:var(--ink);border-color:var(--line);box-shadow:0 8px 26px #0a2a3a12;padding:8px 14px 12px;touch-action:pan-y}
+#homeList .updated,#homeList .muted,.g-tip{color:var(--muted)}
+.g-head{display:flex;align-items:center}
+.g-open{flex:1;min-width:0;border:0;background:none;color:inherit;text-align:left;padding:4px 0;min-height:48px}
+.g-open b{display:block;font-size:19px;line-height:1.2;letter-spacing:-.02em;overflow-wrap:anywhere}
+.g-open i{font-style:normal;color:var(--muted);font-weight:400}
+.g-open small{color:var(--muted);font-size:14px}
+.g-head .star{flex:none;display:grid;place-items:center;padding:0}
+.g-row{display:grid;grid-template-columns:48px 54px minmax(0,1fr) auto;align-items:center;gap:6px;width:100%;min-height:54px;padding:5px 0;border:0;border-top:1px solid var(--line);
+  background:none;color:inherit;text-align:left;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.g-row.pinned{background:linear-gradient(90deg,color-mix(in srgb,var(--sun) 16%,transparent),transparent 70%);margin:0 -14px;padding-inline:14px;width:calc(100% + 28px)}
+.g-row.fresh{animation:drop .2s ease-out}
+.g-no{font-size:20px;font-weight:800}
+.g-row.reminded .g-no::after{content:"🔔";font-size:12px;vertical-align:6px}
+.g-big{font-size:23px;font-weight:800;letter-spacing:-.03em;color:var(--accent);font-variant-numeric:tabular-nums;white-space:nowrap}
+.g-big.sched,.g-big.miss{color:var(--muted)}
+.g-big .rng{font-size:.72em}
+.g-big.tick{animation:pulse .7s cubic-bezier(.2,.8,.2,1)}
+.g-big.tick.later{animation:pulseLate 1.4s ease-out}
+.g-info{font-size:13px;line-height:1.35;color:var(--muted);min-width:0}
+.g-info b,.g-info span span{white-space:nowrap}
+.g-then{display:block;font-variant-numeric:tabular-nums}
+.occ{background:none}.occ.SEA{color:var(--ok)}.occ.SDA{color:var(--mid)}.occ.LSD{color:var(--bad)}
+.g-go{font-size:12.5px;font-weight:800;padding:7px 8px;border-radius:14px;white-space:nowrap;background:color-mix(in srgb,var(--ok) 15%,var(--card));color:color-mix(in srgb,var(--ok) 78%,var(--ink))}
+.g-go[data-go=now]{background:var(--accent);color:var(--accent-ink)}
+.g-go[data-go=late],.g-go.plain{background:var(--chip);color:var(--muted)}
+.g-all{min-height:44px}
+.g-tip{margin:8px 0 4px;font-size:13px}
+@media(max-width:350px){.g-row{grid-template-columns:42px 48px minmax(0,1fr) auto;gap:5px}.g-no{font-size:18px}.g-big{font-size:20px}.g-go{font-size:12px;padding:6px 7px}.g-type{display:none}.where{font-size:14px;padding:0 14px}}
+body.big .g-info,body.big .g-open small,body.big .g-tip{font-size:16px}
+
+/* Times on the Nearby cards */
+.stop-list .card{flex-wrap:wrap}
+.n-times{flex-basis:100%;display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--accent);font-weight:700;font-variant-numeric:tabular-nums}
+.stop-list .n-times b{font-size:inherit;color:var(--ink)}
+
+/* Stop sheet: buses you can't reach */
+.t.miss{text-decoration:line-through;text-decoration-thickness:2px}
+.miss-note{margin:8px 0 0;font-size:14px;color:var(--muted)}
+
+/* Search sheet */
+#planOpen{flex:1}
+#searchSheet #finder{display:flex;flex-direction:column;flex:1;min-height:0;margin-top:10px}
+#stopMatches{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:6px -18px 0;padding:0 18px}
+#stopMatches h4{margin:14px 0 2px;font-size:14px;color:var(--muted)}
+#stopMatches button,.journey button{display:flex;align-items:center;gap:12px;width:100%;background:none;color:var(--ink);border:0;text-align:left;min-height:48px;padding:10px 4px;font-size:16px}
+#stopMatches button+button,.journey+.journey{border-top:1px solid var(--line)}
+#stopMatches button:hover,.journey button:hover{background:var(--chip)}
+#stopMatches span{flex:none;min-width:56px;text-align:center;font-weight:700;font-size:14px;padding:6px;border-radius:8px;color:var(--accent-ink);background:var(--accent)}
+#stopMatches b{flex:1;min-width:0;overflow-wrap:anywhere}
+#stopMatches small,.journey small{display:block;color:var(--muted);font-weight:400}
+.where{font-size:16px;min-width:0}
+.round{flex:none}
+.where span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style>
+</head>
 <body>
 <main>
   <header class="hero">
@@ -997,10 +961,10 @@ header.hero .tapBurst{position:absolute;z-index:0;width:120px;height:120px;margi
 
   <div id="offline" class="banner" role="status" hidden><div class="banner-body">You're offline. Showing the last timings saved on this phone.</div></div>
   <div id="ltaWarn" class="banner bad" role="status" aria-live="polite" hidden><div class="banner-body"></div><button class="banner-x" aria-label="Dismiss">✕</button></div>
-  <div id="alert" class="banner" role="status" aria-live="polite"><div class="banner-body">Checking MRT status…</div><button class="banner-x" aria-label="Dismiss">✕</button></div>
+  <div id="alert" class="banner" role="status" aria-live="polite" hidden><div class="banner-body"></div><button class="banner-x" aria-label="Dismiss">✕</button></div>
   <section id="bulletin" aria-label="Traffic updates">
   <details id="roads">
-    <summary><span class="roadIcon" aria-hidden="true">↗</span><span class="roadCopy"><span class="roadHeading"><b>Traffic updates</b><small id="roadStamp"></small></span><small id="roadSeverity"></small><small id="roadLead">Checking traffic…</small></span></summary>
+    <summary><span class="roadCopy"><b id="railState">Checking MRT…</b><span class="roadIcon" aria-hidden="true">↗</span><span class="sr" id="roadSeverity"></span><span id="roadLead">Checking traffic…</span></span></summary>
     <div class="roadTools"><small id="roadTime"></small><button class="chip" id="roadRefresh">Refresh</button></div>
     <input type="search" id="roadQuery" placeholder="Search roads or areas" aria-label="Search roads or areas">
     <div id="roadItems"></div>
@@ -1021,24 +985,9 @@ header.hero .tapBurst{position:absolute;z-index:0;width:120px;height:120px;margi
 
   <!-- ========== HOME ========== -->
   <div class="view" data-view="home">
-    <div id="finder">
-      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="10" cy="10" r="7"/><path d="m15 15 7 7"/></svg>
-      <input id="stopQuery" type="text" inputmode="search" enterkeyhint="search" role="combobox" aria-controls="stopMatches" aria-expanded="false" aria-label="Find a stop by name, road or code" autocomplete="off" placeholder="Stop name, road or code" />
-      <button id="clearQuery" aria-label="Clear search" hidden>×</button>
-      <div id="stopMatches" role="group" aria-label="Matching stops" hidden></div>
-    </div>
-    <button id="alertHub" aria-haspopup="dialog">
-      <span class="alert-icon"><svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 5-2 6-3 8h18c-1-2-3-3-3-8Z"/><path d="M10 20q2 3 4 0M12 1v2"/></svg></span>
-      <span><b>Departure alerts</b><small>Get a reminder based on your walk to the stop</small></span><span aria-hidden="true">›</span>
-    </button>
-    <div id="quickTrips" hidden></div>
-    <div id="usualTrip" hidden></div>
-    <section id="commute" hidden aria-labelledby="commuteTitle">
-      <h2 id="commuteTitle">My commute</h2>
-      <div id="commuteCard"></div>
-    </section>
     <section id="home" data-sec="home">
-      <h2 class="vh">Live arrivals <span class="count" data-count="home"></span></h2>
+      <h2 class="sr">Live arrivals</h2>
+      <div id="stopTabs" role="group" aria-label="Choose a bus stop" hidden></div>
       <div id="homeAsk" class="glance ask">
         <div class="illo" data-illo="day"></div>
         <p><b>Find your next bus</b><br><span class="muted">See nearby arrivals, or search for a stop without sharing your location.</span></p>
@@ -1047,11 +996,21 @@ header.hero .tapBurst{position:absolute;z-index:0;width:120px;height:120px;margi
       </div>
       <div id="homeList"></div>
     </section>
+    <div id="quickTrips" hidden></div>
+    <div id="usualTrip" hidden></div>
+    <section id="commute" hidden aria-labelledby="commuteTitle">
+      <h2 id="commuteTitle">My commute</h2>
+      <div id="commuteCard"></div>
+    </section>
+    <button id="alertHub" aria-haspopup="dialog">
+      <span class="alert-icon"><svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 5-2 6-3 8h18c-1-2-3-3-3-8Z"/><path d="M10 20q2 3 4 0M12 1v2"/></svg></span>
+      <span><b>Departure alerts</b><small>Get a reminder based on your walk to the stop</small></span><span aria-hidden="true">›</span>
+    </button>
   </div>
 
   <!-- ========== NEARBY ========== -->
   <div class="view" data-view="nearby" hidden>
-    <button id="nearSearch" class="btn ghost">Search by stop name or code</button>
+    <button id="nearSearch" class="btn ghost">Search stops, buses and places</button>
     <section data-sec="nearby" id="nearbyBody">
       <h2 class="vh">Near you <span class="count" data-count="nearby"></span></h2>
       <div id="nearby">
@@ -1148,7 +1107,7 @@ header.hero .tapBurst{position:absolute;z-index:0;width:120px;height:120px;margi
 
 <!-- thumb-zone actions, just above the tabs -->
 <div id="thumbbar" class="thumbbar">
-  <button class="where" id="whereBtn"><svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="6" r="3"/><path d="M9 17h8a3 3 0 0 0 0-6H7a3 3 0 0 1 0-6h8"/></svg> Where to?</button>
+  <button class="where" id="whereBtn"><svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15.5 15.5 5.5 5.5"/></svg><span>Stop, bus number or place</span></button>
   <button class="round" id="refreshBtn" aria-label="Refresh bus times">↻</button>
 </div>
 
@@ -1159,6 +1118,21 @@ header.hero .tapBurst{position:absolute;z-index:0;width:120px;height:120px;margi
   <button data-tab="map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5zm0 2.2 6 2.5v11.1l-6-2.5z"/></svg><span>Map</span></button>
   <button data-tab="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5z"/></svg><span>Profile</span></button>
 </nav>
+
+<!-- One search for stops, buses and places -->
+<div id="searchSheet" class="sheet tall" role="dialog" aria-modal="true" aria-labelledby="searchTitle" hidden>
+  <div class="sheet-card">
+    <div class="grab" aria-hidden="true"></div>
+    <div class="sheet-head"><h3 id="searchTitle">Search</h3><button class="btn small ghost sheet-x" data-close aria-label="Close">✕</button></div>
+    <div id="finder">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="10" cy="10" r="7"/><path d="m15 15 7 7"/></svg>
+      <input id="stopQuery" type="text" inputmode="search" enterkeyhint="search" role="combobox" aria-controls="stopMatches" aria-expanded="true" aria-label="Find a bus stop, bus number or place" autocomplete="off" placeholder="Bus stop, bus number or place" />
+      <button id="clearQuery" aria-label="Clear search" hidden>×</button>
+      <div id="stopMatches" role="group" aria-label="Matches"></div>
+    </div>
+    <div class="sheet-foot row"><button class="btn ghost" id="planOpen">Plan a trip</button></div>
+  </div>
+</div>
 
 <!-- Plan a trip: full-height sheet -->
 <div id="planSheet" class="sheet tall" role="dialog" aria-modal="true" aria-labelledby="planTitle" hidden>
@@ -1253,7 +1227,7 @@ header.hero .tapBurst{position:absolute;z-index:0;width:120px;height:120px;margi
 <div id="stopSheet" class="sheet" role="dialog" aria-modal="true" aria-label="Bus stop" hidden>
   <div class="sheet-card">
     <div class="grab" aria-hidden="true"></div>
-    <div class="stop-shortcuts"><button id="focusStop" class="btn ghost">◉ Focus mode</button><button class="btn" id="stopAlarm">Set alert</button></div><div class="sheet-scroll"><div id="arrivals" aria-live="polite"></div></div>
+    <div class="stop-shortcuts"><button id="focusStop" class="btn ghost">◉ Focus mode</button><button class="btn" id="stopAlarm">Set alert</button><button class="btn ghost" id="stopShare">Share</button></div><div class="sheet-scroll"><div id="arrivals" aria-live="polite"></div></div>
     <div class="sheet-foot stop-actions">
       <button class="btn ghost" id="ssFav">☆ Save</button>
       <button class="btn ghost" id="ssMap">🗺 Map</button>
@@ -1280,6 +1254,7 @@ header.hero .tapBurst{position:absolute;z-index:0;width:120px;height:120px;margi
       <button class="btn" data-lead="5">5 min away</button>
     </div>
     <p class="sheet-note">Keep CanGo SG open on screen. We'll keep the screen on, then buzz and beep. Alerts can pause when your phone locks.</p>
+    <button class="btn ghost" id="pinBus"></button>
     <button class="btn ghost" id="remCancel">Cancel</button>
   </div>
 </div>

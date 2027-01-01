@@ -10,7 +10,7 @@ try { process.loadEnvFile(join(root, ".env")); } catch {}
 const PORT = Number(process.env.PORT) || 3000;
 
 const TYPES = {
-  ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".json": "application/json",
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json",
   ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml",
 };
 

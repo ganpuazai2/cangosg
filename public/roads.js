@@ -32,12 +32,17 @@ const roadWords = (en,zh,ms,ta) => ({"zh-Hans":zh,ms,ta})[$("locale").value] || 
     }
     list.scrollTop=top;
   }
+  function leadText(item){
+    const slow=/^heavy traffic(?: on |,)/i, place=item.message.replace(slow,"").replace(/,(?=\S)/g,", ");
+    if(slow.test(item.message))return t("Slow","缓慢","Perlahan","நெரிசல்")+": "+place;
+    return sign(item)?place:title(item)+" · "+place.replace(/^(?:accident|road works|vehicle breakdown|obstacle|road closure) on /i,"");
+  }
   function paint(){
     const item=rows[position], level=item?severity(item):0;
     panel.dataset.level=level;
     panel.querySelector(".roadIcon").textContent=["i","!","⚠"][level];
     $("roadSeverity").textContent=!item?"":[t("Advisory","提示","Makluman","தகவல்"),t("Caution","注意","Awas","கவனம்"),t("High impact","严重","Kesan tinggi","அதிக பாதிப்பு")][level];
-    $("roadLead").textContent=item?title(item)+" · "+item.message.replace(/^(?:heavy traffic|accident|road works|vehicle breakdown|obstacle|road closure) on /i,""):
+    $("roadLead").textContent=item?leadText(item):
       translateUI(!navigator.onLine||traffic.unavailable||traffic.incidentDown?"Traffic updates unavailable":"No incidents reported");
     $("roadPager").hidden=!item;
     if(!item)return;
@@ -62,19 +67,19 @@ const roadWords = (en,zh,ms,ta) => ({"zh-Hans":zh,ms,ta})[$("locale").value] || 
     rows=down?[]:[...traffic.list,...(traffic.signs||[])].sort((a,b)=>severity(b)-severity(a));
     position=(paused||panel.open)?Math.max(0,rows.findIndex(r=>r.message===current?.message)):0;
     paint();
-    const stamp=$("roadStamp");
-    if(stamp)stamp.textContent=down?"":"LTA · "+sgTime(traffic.reported || traffic.at);
     $("roadTime").textContent=down?"LTA DataMall":"LTA · "+sgTime(traffic.reported || traffic.at)+" SGT · "+rows.length+
       (traffic.signsDown||traffic.incidentDown?" · "+t("Partial feed","部分数据","Data separa","பகுதி தகவல்"):"");
     field.hidden=!rows.length;
     if(panel.open)render();
     $("roadRefresh").disabled=false;
   }
+  function showCurrent(){const row=list.querySelector(".current");list.scrollTop=row?row.offsetTop-list.offsetTop:0;}
   function step(n,manual=true){
     if(rows.length<2)return;
     if(manual)paused=true;
     position=(position+n+rows.length)%rows.length;
     paint();
+    if(panel.open){render();showCurrent();}
   }
   $("roadBack").onclick=()=>step(-1);
   $("roadNext").onclick=()=>step(1);
@@ -92,7 +97,7 @@ const roadWords = (en,zh,ms,ta) => ({"zh-Hans":zh,ms,ta})[$("locale").value] || 
   lead.addEventListener("touchcancel",()=>{start=null;});
   lead.onclick=e=>{if(Date.now()-swiped<400)e.preventDefault();};
   field.oninput=()=>{render();list.scrollTop=0;};
-  panel.ontoggle=async()=>{if(panel.open){await refresh();const row=list.querySelector(".current");list.scrollTop=row?row.offsetTop-list.offsetTop:0;}};
+  panel.ontoggle=async()=>{if(panel.open){await refresh();showCurrent();}};
   $("roadRefresh").onclick=()=>{traffic.at=0;refresh();};
   window.addEventListener("online",()=>{traffic.at=0;refresh();});
   window.addEventListener("offline",refresh);

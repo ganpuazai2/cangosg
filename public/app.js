@@ -3,6 +3,7 @@
 // ================= helpers =================
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const AT_STOP_M = 50; // phone GPS is often this far off
 const WALK_M_PER_MIN = 75; // relaxed walking pace, a bit slower than 5 km/h for crossings
 const LINE_VAR = { NS: "--ns", EW: "--ew", CG: "--ew", CC: "--cc", CE: "--cc", DT: "--dt", NE: "--ne", TE: "--te",
                    BP: "--lrt", SW: "--lrt", SE: "--lrt", PW: "--lrt", PE: "--lrt" };
@@ -236,16 +237,23 @@ function arrivalRows(services, walkMin, stop = {}) {
   }).join("");
   const notes = [
     anySched && "* scheduled, bus not tracked live",
-    anyMiss && "struck out = leaves before you can walk there",
     anyUnstable && "unstable = ETA jumped or doesn't match the bus's GPS",
     prefs.access && "♿ = wheelchair accessible",
     "● green circle = seats, ◐ amber half circle = standing only, ■ red square = packed",
   ].filter(Boolean).join(". ");
-  return `<div class="board">${rows}</div><details class="key"><summary>What do these mean?</summary><p>${notes}.</p></details>`;
+  return `<div class="board">${rows}</div>${anyMiss ? `<p class="miss-note">Crossed out: leaves before you can walk there</p>` : ""}<details class="key"><summary>What do these mean?</summary><p>${notes}.</p></details>`;
+}
+// Minutes to walk to a stop: your own setting first, 0 when you're at it, unknown when it's too far to walk
+function walkMins(s) {
+  return prefs.walkTimes?.[s.code] || (s.metres != null && s.metres <= 1500 ? (s.metres <= AT_STOP_M ? 0 : Math.ceil(s.metres / WALK_M_PER_MIN)) : null);
+}
+function walkText(s) {
+  const walk = walkMins(s);
+  return walk === 0 ? "You're here" : walk ? `${walk} min walk` : s.metres != null ? `${(s.metres / 1000).toFixed(1)} km away` : "";
 }
 function stopCard(stop, inner, ts, stale) {
   const on = isFavStop(stop.code);
-  const walk = stop.metres != null ? `, ${Math.max(1, Math.ceil(stop.metres / WALK_M_PER_MIN))} min walk` : "";
+  const walk = walkText(stop) && ` · ${walkText(stop)}`;
   return `<div class="card" data-stopcard="${esc(stop.code)}"><div class="stop-head"><span><b>${esc(stop.name)}</b><br><small><span class="code" aria-label="Stop code">${esc(stop.code)}</span>${esc(stop.road)}${walk}</small></span>
     <button class="star${on ? " on" : ""}" data-star="${esc(stop.code)}" aria-label="${on ? "Remove stop from" : "Save stop to"} favourites">${on ? "★" : "☆"}</button></div>
     ${inner}
@@ -342,9 +350,8 @@ function withDistance(stop) {
   return { ...stop, metres: Math.round(haversine(state.here.lat, state.here.lng, stop.lat, stop.lng)) };
 }
 // ================= "Now" home screen =================
-// Big glanceable countdowns: your nearest stop first, then favourite stops.
-// Long-press (or right-click) a bus number to pin it; pinned buses show first and,
-// when any are pinned, the others fold away behind "Show all".
+// One stop at a time, one line per bus. Chips (or a sideways swipe) switch between the
+// stops around you and your saved ones. Tap a bus for the map, hold it for alerts and pinning.
 const PIN_KEY = "gosg.pins.v1";
 const pins = (() => { try { return JSON.parse(localStorage.getItem(PIN_KEY) || "{}"); } catch { return {}; } })();
 const isPinned = (code, svc) => (pins[code] || []).includes(svc);
@@ -356,33 +363,66 @@ function togglePin(code, svc) {
   toast(isPinned(code, svc) ? `📌 Pinned bus ${svc} here` : `Unpinned bus ${svc}`);
 }
 const homeOpen = {}; // stop code -> showing all services
-const CROWD_WORD = { SEA: "seats available", SDA: "standing only", LSD: "packed" };
 
+const HOME_NEARBY = 3;
+const homeData = {}; // stop code -> last arrivals shown, so switching stops is instant
 function homeStops() {
-  const list = [];
-  const near = state.nearby[0];
-  if (near) list.push({ ...near, near: true });
+  const list = state.nearby.slice(0, HOME_NEARBY).map((s, i) => ({ ...s, near: i === 0 }));
   favs.stops.forEach((s) => {
     const i = list.findIndex((x) => x.code === s.code);
     if (i < 0) list.push(withDistance(s));
-    else list[i].label = s.label; // nearest stop is also saved: keep its nickname
+    else list[i].label = s.label; // a nearby stop is also saved: keep its nickname
   });
+  if (state.picked && !list.some((s) => s.code === state.picked.code)) list.unshift(withDistance(state.picked));
   return list;
 }
+const shownStop = (list = homeStops()) => list.find((s) => s.code === state.picked?.code) || list[0];
 function renderHome() {
-  const box = $("homeList"), list = homeStops();
-  $("homeAsk").hidden = !!state.here || !!list.length;
-  $("home").hidden = false;
-  const want = list.map(s => [s.code, s.label, s.metres, s.near].join(":")).join(",");
+  const box = $("homeList"), tabs = $("stopTabs"), list = homeStops(), s = shownStop(list);
+  $("homeAsk").hidden = !!s || !!state.locating;
+  tabs.hidden = !s;
+  const want = [s?.code, !!state.here, ...list.map((x) => [x.code, x.label, x.metres, isFavStop(x.code)].join(":"))].join(",");
   if (box.dataset.codes !== want) {
     box.dataset.codes = want;
-    box.innerHTML = list.map((s) => `<div class="glance" data-home="${esc(s.code)}">${glanceShell(s)}</div>`).join("");
-    enterAnim(box);
+    tabs.innerHTML = list.map((x) => `<button class="chip" data-stop="${esc(x.code)}" aria-pressed="${x === s}">${x.near ? "📍 " : isFavStop(x.code) ? "★ " : ""}${esc(x.label || x.name)}</button>`).join("") +
+      (state.here ? "" : `<button class="chip" data-near>📍 Near me</button>`);
+    const on = tabs.querySelector('[aria-pressed="true"]');
+    if (on) tabs.scrollLeft = on.offsetLeft - 16;
+    box.innerHTML = s ? `<div class="glance" data-home="${esc(s.code)}">${glanceShell(s)}</div>`
+      : state.locating ? skeleton(1, "Finding you") : "";
+    if (s) { wireGlance(box.firstChild, s); if (homeData[s.code]) paintHome(box.firstChild, s, homeData[s.code]); }
   }
-  list.forEach((s) => loadHome(box.querySelector(`[data-home="${s.code}"]`), s));
-  setSecCount("home", list.length ? `${list.length} stop${list.length > 1 ? "s" : ""}` : "");
+  refreshHome();
   renderFavEdit();
   syncStopSheet();
+}
+// Show one stop's times on Home, from a chip, a search or a shared link
+function showStop(stop) {
+  state.picked = stop;
+  closeSheet("searchSheet");
+  setTab("home");
+  renderHome();
+}
+function stepStop(by) {
+  const list = homeStops(), i = list.findIndex((s) => s.code === shownStop(list)?.code), next = list[i + by];
+  if (next) { showStop(next); enterAnim($("homeList")); }
+}
+// A link that opens straight at one stop, to bookmark or send to someone
+async function shareStop(s) {
+  const url = `${location.origin}/?stop=${s.code}`;
+  if (navigator.share) {
+    try { return await navigator.share({ title: `${s.name} (${s.code})`, url }); } catch (e) { if (e.name === "AbortError") return; }
+  }
+  try { await navigator.clipboard.writeText(url); toast("Link copied. Bookmark it to open this stop directly"); } catch { toast(url); }
+}
+async function openLinkedStop() {
+  const q = new URLSearchParams(location.search), code = q.get("stop");
+  if (!code || q.has("service")) return; // alert links carry a service and are handled in notify.mjs
+  const stop = (await getStops()).find((s) => s.code === code);
+  if (!stop) return toast("We couldn't find that bus stop");
+  document.title = `${stop.name} · CanGo SG`;
+  document.querySelector('[name="apple-mobile-web-app-title"]').content = stop.name;
+  showStop(stop);
 }
 // Edit saved stops: move up/down, rename, remove
 function renderFavEdit() {
@@ -408,30 +448,30 @@ function renderFavEdit() {
     li.querySelector("[data-del]").onclick = () => { toggleStop(s); };
   });
 }
-function glanceShell(s, body = `<div class="skel-rows"><i></i><i></i></div>`) {
-  const walk = prefs.walkTimes?.[s.code] ? esc(prefs.walkTimes[s.code]) + " min walk · custom" : s.metres == null ? esc(s.road || "") : s.metres > 1500 ? `${(s.metres / 1000).toFixed(1)} km away`
-    : `${s.metres} m · ${Math.max(1, Math.ceil(s.metres / WALK_M_PER_MIN))} min walk`;
+function glanceShell(s) {
   const fav = isFavStop(s.code);
-  return `<div class="g-head" role="button" tabindex="0" data-open="${esc(s.code)}">
-      <span class="g-badge ${s.near ? "near" : "fav"}">${s.near ? "📍 Nearest" : "★ Saved"}</span>
-      <b>${esc(s.label || s.name)}</b><small><span class="code">${esc(s.code)}</span>${s.label ? esc(s.name) + " · " : ""}${walk}</small></div>
-    <button class="star g-star${fav ? " on" : ""}" data-star="${esc(s.code)}" aria-label="${fav ? "Remove stop from" : "Save stop to"} favourites">${fav ? "★" : "☆"}</button>
-    <button class="focus-open" aria-label="Focus mode at ${esc(s.name)}">◉ Focus</button>
-    <div class="g-body">${body}</div>`;
+  return `<div class="g-head"><button class="g-open" data-open><b>${esc(s.label || s.name)} <i aria-hidden="true">›</i></b>
+      <small><span class="code">${esc(s.code)}</span>${[s.label && esc(s.name), walkText(s) || esc(s.road || "")].filter(Boolean).join(" · ")}</small></button>
+    <button class="star" data-share aria-label="Share a link to this stop"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9.5 14.5l5-5M11 6.5l1.6-1.6a4.3 4.3 0 0 1 6.1 6.1L17 12.7M13 17.5l-1.6 1.6a4.3 4.3 0 0 1-6.1-6.1L7 11.3"/></svg></button>
+    <button class="star${fav ? " on" : ""}" data-star="${esc(s.code)}" aria-label="${fav ? "Remove stop from" : "Save stop to"} favourites">${fav ? "★" : "☆"}</button></div>
+    <div class="g-body"><div class="skel-rows"><i></i><i></i><i></i><i></i></div></div>`;
 }
 async function loadHome(el, s) {
-  if (!el) return;
   const first = !el.querySelector(".g-board");
   try {
-    const { services, ts, _stale } = await api(`/api/arrivals?stop=${s.code}`);
-    if (!_stale) observeEta(s, services);
-    const walk = prefs.walkTimes?.[s.code] || (s.metres != null && s.metres < 1500 ? Math.max(1, Math.ceil(s.metres / WALK_M_PER_MIN)) : null);
-    el.querySelector(".g-body").innerHTML = glanceRows(s, services, walk, first, _stale ? 0 : ts) + updatedLine(ts, _stale);
+    const data = await api(`/api/arrivals?stop=${s.code}`);
+    if (!data._stale) observeEta(s, data.services);
+    homeData[s.code] = data;
+    paintHome(el, s, data, first);
   } catch (e) {
     el.querySelector(".g-body").innerHTML = `<p class="err">Couldn't load timings (${esc(e.message)}). Pull down to try again.</p>`;
   }
+}
+function paintHome(el, s, { services, ts, _stale }, fresh) {
+  el.querySelector(".g-body").innerHTML = glanceRows(s, services, walkMins(s), fresh, _stale ? 0 : ts) + updatedLine(ts, _stale);
+  const all = el.querySelector("[data-all]");
+  if (all) all.onclick = () => { homeOpen[s.code] = !homeOpen[s.code]; paintHome(el, s, homeData[s.code]); };
   updateDepartureHints();
-  wireGlance(el, s);
   renderRemind();
 }
 // "● Updated 12s ago": green pulsing dot while fresh, amber once it's over a minute old
@@ -442,95 +482,118 @@ function updatedLine(ts, stale) {
 }
 const BUS_TYPE = { SD: "Single", DD: "Double", BD: "Bendy" };
 const OCC_WORD = { SEA: "Seats", SDA: "Standing", LSD: "Full" };
+const HOME_ROWS = 8;
+// Each service with the buses still to come, soonest first
+function upcoming(services) {
+  const gone = Date.now() - 60000;
+  return services.map((x) => ({ ...x, next: x.next.filter((b) => !Number.isFinite(b.at) || b.at > gone) }))
+    .filter((x) => x.next.length)
+    .map((x) => ({ ...x, first: minsTo(x.next[0]) }))
+    .sort((a, b) => a.first - b.first);
+}
 function glanceRows(s, services, walk, fresh, ts) {
   const now = Date.now();
-  let rows = services.map((x) => ({ ...x, next: x.next.filter((b) => !Number.isFinite(b.at) || b.at > now - 60000) }))
-    .filter((x) => x.next.length)
-    .map((x) => ({ ...x, first: minsTo(x.next[0]), pin: isPinned(s.code, x.service) }))
-    .sort((a, b) => (b.pin - a.pin) || (a.first - b.first));
+  const rows = upcoming(services).map((x) => ({ ...x, pin: isPinned(s.code, x.service) })).sort((a, b) => b.pin - a.pin);
   if (!rows.length) return `<p class="muted">No buses right now. Even buses need a rest 😴</p>`;
-  const anyPin = rows.some((r) => r.pin), all = rows.length, pinned = rows.filter((r) => r.pin).length;
-  const limit = homeOpen[s.code] ? all : anyPin ? pinned : Math.min(4, all);
+  const all = rows.length, limit = homeOpen[s.code] ? all : Math.max(HOME_ROWS, rows.filter((r) => r.pin).length);
   const html = rows.slice(0, limit).map((r) => {
-    const [b1, b2, b3] = r.next, m1 = minsTo(b1);
+    const [b1, ...rest] = r.next, m1 = minsTo(b1);
     const miss = walk != null && m1 < walk;
     const k = `home|${s.code}|${r.service}`, txt = fmtMins(m1), prev = lastLed[k];
     const changed = prev !== undefined && prev.txt !== txt, later = changed && m1 > prev.m;
     lastLed[k] = { txt, m: m1 };
     // shaky timing (ETA jumped, or GPS disagrees): show a range instead of a precise number
     const shaky = isUnstable(s.code, r.service);
-    const cls = ["g-big", !b1.live && "sched", miss && "miss", m1 === 0 && "arr", b1.live && !miss && m1 <= 2 && "soon", shaky && "late",
-      changed && (later ? "tick later" : "tick")].filter(Boolean).join(" ");
-    const big = shaky && m1 > 0 ? `~${m1}<span class="rng">–${m1 + 3}m</span>` : txt;
-    const more = [b2, b3].filter(Boolean).map((b) => `<span class="${b.live ? "" : "sched"}">${minsTo(b)}</span>`).join("");
-    // approach track: the next three buses as dots sliding toward the stop (right edge = here, left = 20+ min)
-    const dots = r.next.map((b, i) => {
-      const m = Math.min(20, minsTo(b));
-      return `<i class="${esc(b.load)}${i ? " later" : ""}" style="left:${(100 - m * 5).toFixed(1)}%" title="${minsTo(b)} min · ${CROWD_WORD[b.load] || ""}"></i>`;
-    }).join("");
-    const go = walk && !miss && !shaky && b1.live && Number.isFinite(b1.at) && !state.feedDown && ts && now-ts < 60000
-      ? `<span class="g-go" data-leave="${b1.at - (walk+(prefs.buffer || 1))*60000}" data-until="${Math.min(ts+60000,b1.at-walk*60000)}" title="Estimated walk plus your boarding margin"></span>` : "";
-    const type = BUS_TYPE[b1.type] ? `<span>${b1.type === "DD" ? "▣" : "▭"} ${BUS_TYPE[b1.type]}</span>` : "";
-    const occ = OCC_WORD[b1.load] ? `<span class="occ ${esc(b1.load)}">${OCC_WORD[b1.load]}</span>` : "";
-    const wab = prefs.access && b1.wab ? `<span aria-label="wheelchair accessible">♿</span>` : "";
-    const label = `${m1 === 0 ? "arriving" : shaky ? `about ${m1} to ${m1 + 3} minutes, timing unstable` : m1 + " minutes"}${b1.live ? "" : ", scheduled"}. ${BUS_TYPE[b1.type] || ""} deck, ${CROWD_WORD[b1.load] || ""}`;
-    return `<div class="g-wrap${fresh ? " fresh" : ""}"><div class="g-row${r.pin ? " pinned" : ""}${shaky ? " shaky" : ""}" data-svc="${esc(r.service)}">
-      <div class="g-id"><button class="g-no" data-pin="${esc(r.service)}" aria-label="Bus ${esc(r.service)}. Long-press to ${r.pin ? "unpin" : "pin"}">${r.pin ? "📌" : ""}${esc(r.service)}</button>
-        <span class="g-meta">${type}${occ}${wab}</span></div>
-      <span class="${cls}" aria-label="${label}">${big}</span>
-      <span class="g-more">${more}</span>${go}${shaky ? `<span class="tag unstable" title="This bus's timing jumped or doesn't match its GPS">unstable</span>` : ""}
-      <span class="g-track" aria-hidden="true"><b></b>${dots}<em>🚏</em></span></div></div>`;
+    const cls = ["g-big", !b1.live && "sched", miss && "miss", m1 === 0 && "arr", changed && (later ? "tick later" : "tick")].filter(Boolean).join(" ");
+    const big = shaky && m1 > 0 ? `${m1}<span class="rng">–${m1 + 3}m</span>` : txt;
+    const live = b1.live && Number.isFinite(b1.at) && !state.feedDown && ts && now - ts < 60000;
+    const reach = b1.at - walk * 60000;
+    const pill = !b1.live ? `<span class="g-go plain">Timetable</span>`
+      : shaky ? `<span class="g-go plain" title="This bus's timing jumped or doesn't match its GPS">unstable</span>`
+      : walk && live ? `<span class="g-go" data-leave="${reach - (prefs.buffer || 1) * 60000}" data-last="${reach}" data-until="${ts + 60000}"></span>` : "";
+    const info = [OCC_WORD[b1.load] && `<b class="occ ${esc(b1.load)}">${OCC_WORD[b1.load]}</b>`, 
+      prefs.access && b1.wab && `<span aria-label="wheelchair accessible">♿</span>`].filter(Boolean).join(" · ") + (BUS_TYPE[b1.type] ? `<wbr><span class="g-type"> · <span>${BUS_TYPE[b1.type]}</span></span>` : "");
+    const then = rest.length ? `<span class="g-then"><span>then</span> ${rest.map((b) => minsTo(b)).join(", ")}</span>` : "";
+    return `<button class="g-row${r.pin ? " pinned" : ""}${fresh ? " fresh" : ""}" data-svc="${esc(r.service)}">
+      <span class="g-no">${esc(r.service)}</span><span class="${cls}">${big}</span><span class="g-info"><span>${info}</span>${then}</span>${pill}</button>`;
   }).join("");
   const toggle = all > limit ? `<button class="linkbtn g-all" data-all>Show all ${all} buses</button>`
-    : homeOpen[s.code] && all > (anyPin ? pinned : 4) ? `<button class="linkbtn g-all" data-all>Show fewer</button>` : "";
-  return `<div class="g-board">${html}</div>${toggle}<p class="g-tip">Tap a time for walking settings or reminders · Swipe right to pin</p>`;
+    : homeOpen[s.code] && all > HOME_ROWS ? `<button class="linkbtn g-all" data-all>Show fewer</button>` : "";
+  return `<div class="g-board">${html}</div>${toggle}<p class="g-tip">Tap a bus to see it on the map. Hold it to set an alert or pin it.</p>`;
 }
 function wireGlance(el, s) {
   wireStar(el, s);
-  el.querySelector(".focus-open").onclick = () => openFocus(s);
-  const head = el.querySelector("[data-open]");
-  const open = () => showArrivals(s, true);
-  head.onclick = open;
-  head.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
-  const all = el.querySelector("[data-all]");
-  if (all) all.onclick = () => { homeOpen[s.code] = !homeOpen[s.code]; loadHome(el, s); };
-  el.querySelectorAll("[data-pin]").forEach((btn) => {
-    let t = null, long = false;
-    const pin = () => { long = true; navigator.vibrate?.(30); togglePin(s.code, btn.dataset.pin); loadHome(el, s); };
-    btn.addEventListener("pointerdown", () => { long = false; btn.classList.add("holding"); t = setTimeout(pin, 500); });
-    ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => btn.addEventListener(ev, () => { clearTimeout(t); btn.classList.remove("holding"); }));
-    btn.addEventListener("contextmenu", (e) => { e.preventDefault(); if (!long) pin(); });
-    btn.onclick = () => { if (!long) open(); };
-  });
-  // swipe a bus row: left = remind me, right = pin
-  el.querySelectorAll(".g-row").forEach((row) => {
-    const wrap = row.parentElement, svc = row.dataset.svc;
-    let x0 = null, y0 = 0, dx = 0, on = false;
-    row.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse" && e.button) return; x0 = e.clientX; y0 = e.clientY; dx = 0; on = false; });
-    row.addEventListener("pointermove", (e) => {
-      if (x0 == null) return;
-      dx = e.clientX - x0;
-      if (!on && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(e.clientY - y0) * 1.5) { on = true; row.classList.add("drag"); row.setPointerCapture?.(e.pointerId); }
-      if (!on) return;
-      const d = Math.max(-120, Math.min(120, dx));
-      row.style.transform = `translateX(${d}px)`;
-      wrap.classList.toggle("sw-l", d < -24); wrap.classList.toggle("sw-r", d > 24);
-    });
-    const end = () => {
-      if (x0 == null) return;
-      x0 = null;
-      row.classList.remove("drag"); row.style.transform = "";
-      wrap.classList.remove("sw-l", "sw-r");
-      if (!on) return;
-      row.dataset.swiped = "1"; setTimeout(() => delete row.dataset.swiped, 350);
-      if (dx < -80) { navigator.vibrate?.(20); openRemind(s, svc); }
-      else if (dx > 80) { navigator.vibrate?.(30); togglePin(s.code, svc); loadHome(el, s); }
-    };
-    row.addEventListener("pointerup", end); row.addEventListener("pointercancel", end);
-  });
+  el.querySelector("[data-open]").onclick = () => showArrivals(s, true);
+  el.querySelector("[data-share]").onclick = () => shareStop(s);
 }
 function refreshHome() {
-  homeStops().forEach((s) => loadHome($("homeList").querySelector(`[data-home="${s.code}"]`), s));
+  const s = shownStop(), el = $("homeList").querySelector("[data-home]");
+  if (s && el) loadHome(el, s);
+}
+async function showBusOnMap(s, svc) {
+  const bus = homeData[s.code]?.services.find((x) => x.service === svc)?.next.find(validPosition);
+  if (!bus) return toast(`Bus ${svc} isn't sharing its position yet`);
+  state.activeStop = s;
+  setTab("map");
+  await showArrivals(s);
+  const mk = map.busStop === s.code && map.busMk?.[svc];
+  if (!mk) return;
+  fitTransit([mk.getLatLng(), [s.lat, s.lng]], { paddingTopLeft: [60, 100], paddingBottomRight: [110, 50], maxZoom: 16 }, "map"); // clear of the map buttons
+  mk.openTooltip();
+}
+// Chips, and touch on the bus rows: tap = map, hold (or right-click) = alerts, swipe = next stop
+function setupHome() {
+  $("stopTabs").onclick = (e) => {
+    const btn = e.target.closest("button");
+    if (btn?.hasAttribute("data-near")) { state.picked = null; locate(); }
+    else if (btn) showStop(homeStops().find((s) => s.code === btn.dataset.stop));
+  };
+  const box = $("homeList");
+  let start = null, timer = null, used = false;
+  const busAt = (t) => t.closest(".g-row")?.dataset.svc;
+  const hold = (svc) => {
+    if (used) return;
+    used = true;
+    navigator.vibrate?.(30);
+    if (start) { // finger still down: letting go must not click the sheet that just opened
+      const eat = (e) => { e.stopPropagation(); e.preventDefault(); };
+      const release = () => {
+        removeEventListener("pointerup", release, true); removeEventListener("pointercancel", release, true);
+        setTimeout(() => { removeEventListener("click", eat, true); used = false; }, 300);
+      };
+      addEventListener("click", eat, true);
+      addEventListener("pointerup", release, true); addEventListener("pointercancel", release, true);
+    } else used = false;
+    openRemind(shownStop(), svc);
+  };
+  const stop = () => { clearTimeout(timer); start = null; };
+  box.addEventListener("pointerdown", (e) => {
+    used = false;
+    start = null;
+    if (e.button) return;
+    start = { x: e.clientX, y: e.clientY };
+    const svc = busAt(e.target);
+    clearTimeout(timer);
+    if (svc) timer = setTimeout(hold, 500, svc);
+  });
+  box.addEventListener("pointermove", (e) => {
+    if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) clearTimeout(timer);
+  });
+  box.addEventListener("pointerup", (e) => {
+    const dx = start ? e.clientX - start.x : 0, dy = start ? e.clientY - start.y : 0;
+    stop();
+    if (!used && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) { used = true; stepStop(dx < 0 ? 1 : -1); }
+  });
+  box.addEventListener("pointercancel", stop);
+  box.addEventListener("contextmenu", (e) => {
+    const svc = busAt(e.target);
+    if (svc) { e.preventDefault(); clearTimeout(timer); hold(svc); }
+  });
+  box.addEventListener("click", (e) => {
+    if (used) { used = false; e.stopPropagation(); e.preventDefault(); return; }
+    const svc = busAt(e.target);
+    if (svc) showBusOnMap(shownStop(), svc);
+  }, true);
 }
 
 // ================= "Remind me" bus alerts (in-app) =================
@@ -552,6 +615,9 @@ function openRemind(stop, svc) {
     delete $("homeList").dataset.codes;
     renderHome();
   };
+  const pin = $("pinBus");
+  pin.textContent = isPinned(stop.code, svc) ? "Unpin from the top" : "📌 Pin to the top";
+  pin.onclick = () => { togglePin(stop.code, svc); sh.hidden = true; renderHome(); };
   $("timeAlarm").onclick = () => { sh.hidden=true; openFocus(stop,svc); $("focusAlerts").open=true; };
   $("focusFromTime").onclick = () => { sh.hidden = true; openFocus(stop, svc); };
   sh.querySelector("#remTitle").textContent = `Bus ${svc} at ${stop.label || stop.name}`;
@@ -639,17 +705,9 @@ function fireRemind(r, m) {
   pop.hidden = false;
   pop.querySelector("button").onclick = () => (pop.hidden = true);
 }
-// tap a big countdown on a home card, or a bus row on a stop's board, to set a reminder
+// tap a bus row on a stop's board to set a reminder
 function setupRemind() {
   document.addEventListener("click", (e) => {
-    const big = e.target.closest(".g-big, .g-more, .g-go");
-    if (big && big.closest(".g-row")?.dataset.swiped) return;
-    if (big) {
-      const code = big.closest("[data-home]")?.dataset.home, svc = big.closest(".g-row")?.dataset.svc;
-      const stop = homeStops().find((s) => s.code === code);
-      if (stop && svc) openRemind(stop, svc);
-      return;
-    }
     const row = e.target.closest("#arrivals .svc");
     if (row && state.activeStop) openRemind(state.activeStop, row.querySelector(".no").textContent.trim());
   });
@@ -669,6 +727,7 @@ function setTab(name) {
     if (state.here || state.activeStop) { ensureMap(); $("mapEmpty").hidden = true; setTimeout(() => map.m?.invalidateSize(), 60); }
   }
   if (name === "favs") renderFavEdit();
+  if (name === "nearby") loadNearbyTimes();
 }
 let sheetReturn = null;
 function openSheet(id) {
@@ -677,6 +736,7 @@ function openSheet(id) {
   sheetReturn = document.activeElement;
   sh.hidden = false;
   document.body.classList.add("sheet-open");
+  if (id === "searchSheet") { $("stopQuery").focus(); $("stopQuery").select(); } // straight away, or iPhones keep the keyboard shut
   if (id === "planSheet") { mapDock("plan"); refreshNudges(); setTimeout(() => (!state.to ? $("to").focus() : null), 300); }
 }
 function closeSheet(id) {
@@ -727,7 +787,9 @@ function syncStopSheet() {
 }
 function setupShell() {
   document.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
-  $("whereBtn").onclick = () => openSheet("planSheet");
+  $("whereBtn").onclick = () => openSheet("searchSheet");
+  $("planOpen").onclick = () => { closeSheet("searchSheet"); openSheet("planSheet"); };
+  $("stopShare").onclick = () => state.activeStop && shareStop(state.activeStop);
   $("refreshBtn").onclick = async () => {
     const b = $("refreshBtn");
     b.classList.add("spin");
@@ -800,7 +862,8 @@ async function loadAlerts() {
     state.railChecked = Date.now();
     state.railDisrupted = d.disrupted;
     state.avoid = d.disrupted ? [...new Set(d.lines.map((l) => l.prefix).filter(Boolean))] : [];
-    if (!d.disrupted) return setBanner("alert", "✓ MRT and LRT running normally", true);
+    $("railState").textContent = d.disrupted ? "⚠ MRT disruption" : "✓ Trains normal";
+    if (!d.disrupted) return setBanner("alert", "", false);
     const shuttle = d.lines.find((l) => l.shuttle)?.shuttle;
     const head = d.lines.map((l) => `<b>⚠ ${esc(l.line)} disrupted${l.stations ? `: ${esc(l.stations)}` : ""}</b>`).join("");
     const more = [
@@ -811,7 +874,8 @@ async function loadAlerts() {
     setBanner("alert", `${head}<details class="key"><summary>Details</summary>${more}</details>`, true, "bad");
   } catch {
     state.railChecked=0;
-    setBanner("alert", "MRT status unavailable right now", true);
+    $("railState").textContent = "MRT status unavailable";
+    setBanner("alert", "", false);
   }
 }
 
@@ -1937,7 +2001,7 @@ async function showArrivals(stop, dock = false) {
     const { services, ts, _stale } = await api(`/api/arrivals?stop=${stop.code}`);
     if (state.activeStop?.code !== stop.code) return;
     if (!_stale) observeEta(stop, services);
-    const walk = stop.metres != null ? Math.ceil(stop.metres / WALK_M_PER_MIN) : null;
+    const walk = walkMins(stop);
     // keep an open report panel open across auto-refreshes
     if (box.querySelector('[data-report][aria-expanded="true"]')) return;
     box.innerHTML = stopCard(stop, (_stale ? "" : approachStrip(stop, services)) + arrivalRows(services, walk, stop), ts || Date.now(), _stale);
@@ -1949,8 +2013,22 @@ async function showArrivals(stop, dock = false) {
   }
 }
 
+async function loadNearbyTimes() {
+  const list = $("nearby");
+  if (list.closest(".view").hidden) return;
+  await Promise.all([...list.querySelectorAll(".card:not([hidden]) [data-times]")].map(async (box) => {
+    try {
+      const { services, _stale } = await api(`/api/arrivals?stop=${box.dataset.times}`);
+      box.innerHTML = upcoming(services).slice(0, 5).map((x) => `<span><b>${esc(x.service)}</b> ${fmtMins(x.first)}</span>`).join("") || "No services right now.";
+      if (_stale) box.insertAdjacentHTML("beforeend", `<span>Offline · ${sgTime(_stale)}</span>`);
+    } catch { box.textContent = "Couldn't load times"; }
+  }));
+}
+
 async function locate() {
   if (!navigator.geolocation) return;
+  state.locating = true;
+  renderHome();
   $("nearby").innerHTML = `<span class="muted">Finding you…</span>`;
   navigator.geolocation.getCurrentPosition(async (pos) => {
     state.here = { lat: pos.coords.latitude, lng: pos.coords.longitude, name: "Current location" };
@@ -1961,18 +2039,22 @@ async function locate() {
     try {
       const stops = await findNearby(state.here.lat, state.here.lng);
       state.nearby = stops;
+      state.locating = false;
+      renderHome();
       const el = $("nearby");
-      if (!stops.length) return (el.innerHTML = `<div class="empty"><div class="illo">${illo("search")}</div><p><b>No bus stops within 600 m</b><br><span class="muted">Looks like a quiet corner. Try "Where to?" to plan a trip.</span></p></div>`);
+      if (!stops.length) return (el.innerHTML = `<div class="empty"><div class="illo">${illo("search")}</div><p><b>No bus stops within 600 m</b><br><span class="muted">Looks like a quiet corner. Try the search to plan a trip.</span></p></div>`);
       el.className = "stop-list";
       el.innerHTML = stops.map((s, i) =>
-        `<div class="card" role="button" tabindex="0" data-i="${i}" data-code="${esc(s.code)}"${i >= NEARBY_SHOWN ? " hidden" : ""}><span><b>${esc(s.name)}</b><br><small><span class="code">${esc(s.code)}</span>${esc(s.road)}</small></span><span><span class="dist">${s.metres} m</span><span class="chev" aria-hidden="true">›</span></span></div>`).join("") +
+        `<div class="card" role="button" tabindex="0" data-i="${i}" data-code="${esc(s.code)}"${i >= NEARBY_SHOWN ? " hidden" : ""}><span><b>${esc(s.name)}</b><br><small><span class="code">${esc(s.code)}</span>${esc(s.road)}</small></span><span><span class="dist">${s.metres} m</span><span class="chev" aria-hidden="true">›</span></span><span class="n-times" data-times="${esc(s.code)}">…</span></div>`).join("") +
         (stops.length > NEARBY_SHOWN ? `<button class="btn small ghost more" id="moreStops">Show ${stops.length - NEARBY_SHOWN} more stops</button>` : "");
       const moreBtn = $("moreStops");
       if (moreBtn) moreBtn.onclick = () => {
         const hidden = el.querySelectorAll(".card[hidden]");
         if (hidden.length) { hidden.forEach((c) => (c.hidden = false)); moreBtn.textContent = "Show fewer stops"; }
         else { el.querySelectorAll(".card").forEach((c, i) => (c.hidden = i >= NEARBY_SHOWN)); moreBtn.textContent = `Show ${stops.length - NEARBY_SHOWN} more stops`; }
+        loadNearbyTimes();
       };
+      loadNearbyTimes();
       setSecCount("nearby", `${stops.length} stops`);
       el.querySelectorAll(".card").forEach((c) => {
         const open = () => showArrivals(stops[c.dataset.i], true);
@@ -1982,11 +2064,14 @@ async function locate() {
       $("mapEmpty").hidden = true;
       mapShowStops(stops);
       showArrivals(stops[0]);
-      renderHome();
     } catch (e) {
+      state.locating = false;
+      renderHome();
       $("nearby").innerHTML = `<span class="err">Couldn't load nearby stops (${esc(e.message)}).</span>`;
     }
   }, () => {
+    state.locating = false;
+    renderHome();
     $("nearby").innerHTML = `<div class="empty"><div class="illo">${illo("search")}</div><p><b>Location is off</b><br><span class="muted">Turn it on in your browser settings and we'll find the stops around you.</span></p><button class="btn" id="locBtn2">Try again</button></div>`;
     $("locBtn2").onclick = locate;
   }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
@@ -1996,6 +2081,8 @@ async function locate() {
 function refreshAll() {
   if (document.hidden) return;
   refreshHome();
+  loadNearbyTimes();
+  if (!(Date.now() - state.railChecked < 120000)) loadAlerts(); // "Trains normal" must not go stale
   if (state.activeStop) showArrivals(state.activeStop);
   refreshNudges();       // planner + commute card
   renderCommute();       // replans at most every 5 min
@@ -2008,7 +2095,7 @@ function setupPullRefresh() {
   const ind = $("ptr");
   const LIMIT = 70;
   let y0 = null, dy = 0, busy = false;
-  const skip = (t) => t.closest("#mapWrap, .suggest, input, #ride, .fc, .sheet, .tabbar, .thumbbar, .g-row");
+  const skip = (t) => t.closest("#mapWrap, .suggest, input, #ride, .fc, .sheet, .tabbar, .thumbbar");
   addEventListener("touchstart", (e) => {
     if (busy || scrollY > 0 || e.touches.length > 1 || skip(e.target)) return (y0 = null);
     y0 = e.touches[0].clientY; dy = 0;
@@ -2176,14 +2263,16 @@ function setupFeel() {
 }
 
 // Saved trips store selected stops, not live GPS coordinates for a moving origin.
+function leaveHint(leave, last, now) {
+  if (now > last) return ["late", "Too late"];
+  if (now > leave - 60000) return ["now", "Go now"];
+  return ["wait", `Leave in ${Math.floor((leave - now) / 60000)}m`];
+}
 function updateDepartureHints() {
   const now = Date.now();
   for (const tag of document.querySelectorAll("[data-leave]")) {
-    const minutes = Math.floor((Number(tag.dataset.leave) - now) / 60000);
     tag.hidden = !navigator.onLine || now > Number(tag.dataset.until);
-    const tight = Number(tag.dataset.leave) < now;
-    tag.classList.toggle("tight", tight);
-    tag.textContent = tight ? "Tight" : minutes > 0 ? "Leave in " + minutes + "m" : "Leave now";
+    [tag.dataset.go, tag.textContent] = leaveHint(Number(tag.dataset.leave), Number(tag.dataset.last), now);
   }
 }
 
@@ -2252,73 +2341,108 @@ function setupCommuterTools() {
       return;
     }
     const j = favs.journeys[+btn.dataset.trip];
-    openSheet("planSheet");
-    state.lastRoutes = null;
-    state.from = j.from;
-    state.to = j.to;
-    $("from").value = j.from?.name || "";
-    $("to").value = j.to.name;
-    $("useHere").classList.toggle("on", !j.from && !!state.here);
-    syncStarTo();
-    setWhen("now");
-    setOnly(j.only);
-    planTrip();
-    if (!j.from && !state.here) $("from").focus();
+    planTo(j.from, j.to, j.only);
   };
+}
+// Open the planner with a destination filled in, and look for routes straight away
+function planTo(from, to, only = state.only) {
+  openSheet("planSheet");
+  state.lastRoutes = null;
+  state.from = from;
+  state.to = to;
+  $("from").value = from?.name || "";
+  $("to").value = to.name;
+  $("useHere").classList.toggle("on", !from && !!state.here);
+  syncStarTo();
+  setWhen("now");
+  setOnly(only);
+  planTrip();
+  if (!from && !state.here) $("from").focus();
+}
+
+// ================= one search: bus stops, bus numbers and places =================
+function matchStops(stops, query) {
+  const rank = (s) => s.code === query ? 0 : s.code.startsWith(query) ? 1 : s.name.toLowerCase().startsWith(query) ? 2 : 3;
+  const terms = query.split(/\s+/);
+  return stops.filter((s) => {
+    const text = [s.code, s.name, s.road].join(" ").toLowerCase();
+    return terms.every((word) => text.includes(word));
+  }).sort((a, b) => rank(a) - rank(b)).slice(0, 6);
+}
+function matchBuses(numbers, query) {
+  return /^\d{1,3}[a-z]?$/.test(query) || /^[a-z]{1,2}\d{0,2}$/.test(query)
+    ? numbers.filter((n) => n.toLowerCase().startsWith(query)).sort((a, b) => a.length - b.length || a.localeCompare(b)).slice(0, 5) : [];
+}
+function setupSearch() {
   const input = $("stopQuery"), results = $("stopMatches");
-  let seq = 0;
-  const close = () => { seq++; results.hidden = true; input.setAttribute("aria-expanded","false"); };
+  let seq = 0, timer, actions = [];
+  const picking = () => input.dataset.pick === "alarm";
+  const buttons = () => [...results.querySelectorAll("button")];
+  function show(groups, empty) {
+    const at = buttons().indexOf(document.activeElement);
+    actions = [];
+    results.innerHTML = groups.filter(([, items]) => items.length).map(([title, items]) => `<h4>${title}</h4>` + items.map((x) =>
+      `<button data-match="${actions.push(x.go) - 1}"><span>${esc(x.tag)}</span><b>${esc(x.name)}<small>${esc(x.sub)}</small></b>›</button>`).join("")).join("")
+      || `<p class="muted">${empty}</p>`;
+    if (at >= 0) buttons()[at]?.focus(); // places arrive late: don't lose your spot in the list
+  }
+  const stopItem = (s) => ({ tag: s.code, name: s.label || s.name, sub: [s.road, walkText(s)].filter(Boolean).join(" · "), go: () => {
+    if (!picking()) return showStop(s);
+    delete input.dataset.pick;
+    closeSheet("searchSheet");
+    openFocus(s);
+    $("focusAlerts").open = true;
+  } });
+  const placeItem = (p) => ({ tag: "➜", name: p.name, sub: p.address || "", go: () => { closeSheet("searchSheet"); planTo(null, p); } });
   async function search() {
-    const request = ++seq;
-    const query = input.value.trim().toLowerCase();
+    const request = ++seq, query = input.value.trim().toLowerCase();
+    clearTimeout(timer);
     $("clearQuery").hidden = !query;
-    if (!query) return close();
+    if (!query) return show([["Your stops", homeStops().map(stopItem)]], "Type a stop name, road, bus number, place or postal code.");
     const stops = await getStops();
     if (request !== seq) return;
-    const rank = s => s.code === query ? 0 : s.code.startsWith(query) ? 1 :
-      s.name.toLowerCase().startsWith(query) ? 2 : 3;
-    const terms = query.split(/\s+/);
-    const matches = stops.filter(s => {
-      const text = [s.code,s.name,s.road].join(" ").toLowerCase();
-      return terms.every(word => text.includes(word));
-    }).sort((a,b) => rank(a)-rank(b)).slice(0,8);
-    results.innerHTML = matches.map((s,i) => `<button data-match="${i}"><span>${esc(s.code)}</span><b>${esc(s.name)}<small>${esc(s.road)}</small></b>›</button>`).join("") ||
-      (stops.length ? "No match. Try a road name or stop code." : "Stop list unavailable. Try again when online.");
-    results.hidden = false;
-    input.setAttribute("aria-expanded","true");
-    results.scrollTop = 0;
-    results.onclick = e => {
-      const btn = e.target.closest("button");
-      if (!btn) return;
-      const stop = matches[+btn.dataset.match];
-      close();
-      input.blur();
-      if(input.dataset.pick==="alarm"){
-        delete input.dataset.pick;
-        input.placeholder="Stop name, road or code";
-        openFocus(withDistance(stop));
-        $("focusAlerts").open=true;
-      }else showArrivals(withDistance(stop), true);
-    };
+    const groups = [
+      ["Buses", picking() ? [] : matchBuses(Object.keys(svcFreq), query).map((n) => ({ tag: n, name: `Bus ${n}`, sub: "Times at stops near you", go: () => showBus(n) }))],
+      ["Bus stops", matchStops(stops, query).map(withDistance).map(stopItem)],
+    ];
+    const places = !picking() && query.length > 2 && !/^\d{1,5}[a-z]?$/.test(query);
+    show(groups, places ? "Searching places…" : stops.length ? "No match. Try a road name or stop code." : "Stop list unavailable. Try again when online.");
+    if (places) timer = setTimeout(async () => {
+      const found = await api(`/api/search?q=${encodeURIComponent(query)}`).catch(() => null);
+      if (request !== seq) return;
+      show([...groups, ["Places", destinationOptions(found?.results || [], query).slice(0, 6).map(placeItem)]],
+        found ? "No match. Check the spelling, or try a postal code." : "Couldn't search places. Try again when online.");
+    }, 250);
   }
+  // Where a bus stops near you, with its times there
+  async function showBus(svc) {
+    const request = ++seq;
+    clearTimeout(timer);
+    input.value = svc;
+    const stops = [...new Map([...state.nearby, ...favs.stops.map(withDistance)].map((s) => [s.code, s])).values()].slice(0, 10);
+    if (!stops.length) return show([[`Bus ${esc(svc)}`, [{ tag: "📍", name: "Use my location", sub: "See where this bus stops near you", go: () => { closeSheet("searchSheet"); locate(); } }]]]);
+    show([], "Checking stops near you…");
+    const boards = await Promise.all(stops.map((s) => api(`/api/arrivals?stop=${s.code}`).catch(() => null)));
+    if (request !== seq) return;
+    const rows = stops.flatMap((s, i) => upcoming(boards[i]?.services || []).filter((x) => x.service === svc)
+      .map((x) => ({ ...stopItem(s), sub: [x.next.map((b) => fmtMins(minsTo(b))).join(", "), walkText(s)].filter(Boolean).join(" · ") })));
+    show([[`Bus ${esc(svc)} near you`, rows]], boards.some(Boolean) ? `Bus ${esc(svc)} has no timings at the stops near you right now.` : "Couldn't load bus times. Try again when online.");
+  }
+  results.onclick = (e) => { const btn = e.target.closest("button"); if (btn) actions[+btn.dataset.match](); };
   input.oninput = search;
   input.onfocus = search;
   $("clearQuery").onclick = () => { input.value = ""; input.focus(); search(); };
-  $("finder").addEventListener("keydown", e => {
-    if (e.key === "Escape") { input.focus(); close(); }
-    if (e.key === "Enter" && e.target === input && !results.hidden) results.querySelector("button")?.click();
-    if (e.key === "ArrowDown" && !results.hidden) {
-      e.preventDefault();
-      (e.target === input ? results.firstElementChild : e.target.nextElementSibling)?.focus();
-    }
-    if (e.key === "ArrowUp" && e.target !== input) { e.preventDefault(); (e.target.previousElementSibling || input).focus(); }
+  $("finder").addEventListener("keydown", (e) => {
+    const list = buttons(), i = list.indexOf(e.target);
+    if (e.key === "Enter" && e.target === input) list[0]?.click();
+    if (e.key === "ArrowDown") { e.preventDefault(); list[i + 1]?.focus(); }
+    if (e.key === "ArrowUp" && i >= 0) { e.preventDefault(); (list[i - 1] || input).focus(); }
   });
-  document.addEventListener("click", e => { if (!e.target.closest("#finder")) close(); });
-  $("sampleStops").onclick = e => {
+  $("sampleStops").onclick = (e) => {
     const btn = e.target.closest("button");
-    if (btn) { input.value = btn.textContent; input.focus(); search(); }
+    if (btn) { input.value = btn.textContent; openSheet("searchSheet"); }
   };
-  $("nearSearch").onclick = () => {setTab("home");input.focus();};
+  $("nearSearch").onclick = () => openSheet("searchSheet");
 }
 
 // ================= boot =================
@@ -2337,6 +2461,8 @@ function boot() {
   };
   $("starTo").onclick = () => state.to && togglePlace(state.to);
   setupCommuterTools();
+  setupSearch();
+  setupHome();
   $("go").onclick = planTrip;
   $("useHere").onclick = useHere;
   $("locBtn").onclick = locate;
@@ -2352,6 +2478,7 @@ function boot() {
   renderFavs();
   renderTrips();
   renderCommute();
+  openLinkedStop();
   loadAlerts();
   setupInstall();
   setupPullRefresh();

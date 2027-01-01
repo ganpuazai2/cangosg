@@ -7,6 +7,16 @@ Plain-language record of every change to the app, newest first.
 - **New Year banner.** A night skyline with 2027 in light bulbs, the Singapore Flyer as the zero and the MRT passing below. Tap it for a firework. Runs until 10 January, then the usual skyline returns.
 - "Peak hour" now shows on working weekdays only, not on weekends or public holidays.
 
+### Bus times first
+- **Home opens on the times.** One line per bus: next time, seats or standing, single or double, the two after that, and "Leave in 2m", "Go now" or "Too late" based on your walk.
+- Chips switch between the stops around you and your saved stops. You can also swipe sideways.
+- Tap a bus to see it on the map. Hold it to set an alert or pin it to the top.
+- Train status and traffic now share one line. Tap it for all the reports.
+- **One search** finds bus stops, bus numbers and places. A bus number shows where it stops near you, with times.
+- **Every stop has its own link** (`/?stop=76139`) to bookmark or share.
+- Nearby shows the next five buses under each stop.
+- Far stops show the distance instead of a walking time, and the stop sheet says why some times are crossed out.
+
 ## 2026-12-14
 
 ### Planning and connections

@@ -7,3 +7,5 @@ PLAN-*.md
 
 .vercel
 .env*
+
+api/_rail.gz

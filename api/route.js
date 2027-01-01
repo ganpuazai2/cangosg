@@ -1,3 +1,6 @@
+import { collectOptions } from "./_options.js";
+import { railProposal } from "./_rail.js";
+import { rankRoutes, viaOutram, viaProposal, usefulRail } from "./_interchange.js";
 import { onemap, send, limited } from "./_lib.js";
 
 // GET /api/route?from=lat,lng&to=lat,lng
@@ -25,13 +28,13 @@ function sgDateTime(when, hhmm) {
   return { date, time };
 }
 
-async function plan(from, to, { date, time, mode, maxWalk, arriveBy, n }) {
+async function plan(from, to, { date, time, mode, maxWalk, arriveBy, n, signal }) {
   const qs = new URLSearchParams({
     start: from, end: to, routeType: "pt", date, time, mode,
     maxWalkDistance: String(maxWalk), numItineraries: String(n),
   });
   if (arriveBy) qs.set("arriveBy", "true");
-  const d = await onemap(`/api/public/routingsvc/route?${qs}`, { auth: true });
+  const d = await onemap(`/api/public/routingsvc/route?${qs}`, { auth: true, signal });
   return d.plan?.itineraries || [];
 }
 
@@ -95,7 +98,8 @@ export default async function handler(req, res) {
     .split(",").map((s) => s.trim().toUpperCase()).filter((s) => /^[A-Z]{2}$/.test(s));
 
   const { date, time } = sgDateTime(when, req.query.time);
-  const base = { date, time, maxWalk, arriveBy: when === "arrive" };
+  const requestedAt = Date.parse(date.slice(6) + "-" + date.slice(0,5) + "T" + time + "+08:00");
+  const base = { date, time, requestedAt, maxWalk, arriveBy: when === "arrive" };
   const from = `${fLat},${fLng}`;
   const to = `${tLat},${tLng}`;
 
@@ -106,41 +110,62 @@ export default async function handler(req, res) {
     const mixed = !busOnly && !mrtOnly;
     // OneMap answers 404 when nothing runs at that time (e.g. MRT closed after midnight): treat as "no routes"
     const none = (e) => { if (e.message === "OneMap 404") return []; throw e; };
-    const bus = (n) => plan(from, to, { ...base, mode: "BUS", n }).catch(none);
-    const jobs = [busOnly ? bus(3) : plan(from, to, { ...base, mode: mrtOnly ? "RAIL" : "TRANSIT", n: 3 }).catch(none)];
-    // During a disruption, or when the user wants fewer transfers, also ask for bus-only
-    // options: these often surface a direct bus the transit search skipped.
-    if (mixed && (avoid.length || fewer)) jobs.push(bus(2).catch(() => []));
-    let raw = (await Promise.all(jobs)).flat();
-    // No bus + MRT route (usually the MRT has closed for the night): fall back to buses only
-    let fallback = null;
-    if (mixed && !raw.length) {
-      raw = await bus(3);
-      if (raw.length) fallback = "bus";
+    const compare = req.query.compare === "1";
+    let raw, partial = false, fallback = null;
+    if (compare) {
+      ({ raw, partial } = await collectOptions(req.query.only, mode =>
+        plan(from, to, { ...base, mode, n: 3, signal: AbortSignal.timeout(5000) }).catch(none), isMrtJourney));
+    } else {
+      const bus = (n) => plan(from, to, { ...base, mode: "BUS", n }).catch(none);
+      const jobs = [busOnly ? bus(3) : plan(from, to, { ...base, mode: mrtOnly ? "RAIL" : "TRANSIT", n: 3 }).catch(none)];
+      // During a disruption, or when the user wants fewer transfers, also ask for bus-only
+      // options: these often surface a direct bus the transit search skipped.
+      if (mixed && (avoid.length || fewer)) jobs.push(bus(2).catch(() => []));
+      raw = (await Promise.all(jobs)).flat();
+      // No bus + MRT route (usually the MRT has closed for the night): fall back to buses only
+      if (mixed && !raw.length) {
+        raw = await bus(3);
+        if (raw.length) fallback = "bus";
+      }
+      if (mrtOnly) raw = raw.filter(isMrtJourney);
     }
-    if (mrtOnly) raw = raw.filter(isMrtJourney);
     const results = raw.map((it) => shape(it, avoid));
-
-    // de-duplicate identical leg sequences
-    const seen = new Set();
-    const itineraries = results.filter((it) => {
-      const k = it.legs.map((l) => l.mode + (l.route || "")).join(">");
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    });
-
-    // Unaffected first, then fastest (or fewest transfers if asked)
-    itineraries.sort((a, b) => (a.affected - b.affected) ||
-      (fewer ? (a.transfers - b.transfers) || (a.minutes - b.minutes) : (a.minutes - b.minutes)));
 
     let target = null;
     if (when === "arrive") {
       const [h, m] = String(req.query.time).split(":").map(Number);
       target = { h, m };
     }
-    send(res, 200, { itineraries: itineraries.slice(0, 4), when, date, time, target, fallback });
+    const deadline = target ? requestedAt : null;
+    const metadata = { partial, deadline, requestedAt, when, date, time, target, fallback };
+    // A normal JSON response remains available to older clients and automatic searches.
+    const progressive = compare && !busOnly && results.length && req.query.progress === "1";
+    if (progressive) {
+      res.setHeader("Content-Type","application/x-ndjson; charset=utf-8");
+      res.setHeader("Cache-Control","private, no-store, no-transform");
+      res.write(JSON.stringify({itineraries:results,...metadata})+"\n");
+    }
+
+    if (!busOnly) {
+      const search = async (start, end, opts) =>
+        (await plan(start, end, opts)).filter(isMrtJourney).map(it => shape(it, avoid));
+      // A missing or slow optional connection must not discard the original routes.
+      const pivot = compare && results.length ? railProposal(results,base,avoid,fewer) : null;
+      const alternative = await (pivot
+        ? viaProposal(pivot,from,to,base,search)
+        : viaOutram(results,from,to,base,avoid,search)).catch(()=>null);
+      const extra = usefulRail(alternative,results,base) ? alternative : null;
+      if (progressive) {
+        res.end(JSON.stringify({extra})+"\n");
+        return;
+      }
+      if (extra) results.push(extra);
+    }
+    const itineraries = compare ? results : rankRoutes(results, fewer).slice(0, 4);
+
+    send(res, 200, { itineraries, ...metadata });
   } catch (e) {
+    if (res.headersSent) return res.end();
     send(res, 502, { error: e.message });
   }
 }

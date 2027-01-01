@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script defer src="/connections.js"></script>
+<script defer src="/planner.js"></script>
 <script defer src="/app.js"></script>
 <script defer src="/festive.js"></script>
 <script defer src="/languages.js"></script>
@@ -400,11 +401,36 @@
   details.key summary { cursor: pointer; font-weight: 700; color: var(--accent); list-style: none; }
   details.key summary::-webkit-details-marker { display: none; }
   details.key p { margin: 4px 0 0; }
-  /* only the chosen route shows its full steps; the others stay as one-line summaries */
+  /* Keep route comparisons compact until the rider opens the steps. */
   .card.route:not(.selected) .rail, .card.route:not(.selected) .xfer, .card.route:not(.selected) .nudge,
-  .card.route:not(.selected) .take, .card.route:not(.selected) .times-line { display: none; }
-  .card.route:not(.selected) .legs { margin-bottom: 0; }
-  .card.route:not(.selected)::after { content: "Tap to see steps"; display: block; font-size: 13px; color: var(--accent); font-weight: 700; margin-top: 4px; }
+  .card.route:not(.selected) .take, .card.route:not(.selected) .times-line.xfer { display: none; }
+  #routeOrder:not([hidden]) { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:14px 0 8px; font-size:14px; }
+  #routeSort { min-width:0; max-width:72%; font:inherit; color:inherit; background:var(--card); border:1px solid var(--muted); padding:9px; border-radius:12px; }
+  .journey-parts { display:flex; gap:4px 14px; flex-wrap:wrap; font-size:13px; margin-bottom:10px; }
+  .journey-parts span { display:inline-flex; gap:4px; align-items:center; }
+  .journey-parts span::before { content:""; width:8px; height:8px; background:var(--part); border-radius:50%; }
+  .journey-bar { display:flex; gap:2px; height:5px; border-radius:5px; overflow:hidden; margin:10px 0 6px; }
+  .journey-bar i { background:var(--part); }
+  .part-walk { --part:#de9941; }
+  .part-ride { --part:#3799dc; }
+  .part-wait { --part:#9993c7; }
+  #routeUpgrade { display:flex; gap:4px; flex:none; border-radius:14px; margin:4px 0 8px; background:var(--accent); color:var(--accent-ink); }
+  #routeUpgrade button { min-height:44px; font:inherit; background:transparent; border:0; color:inherit; cursor:pointer; }
+  #routeUpgrade #viewUpgrade { display:flex; flex:1; flex-wrap:wrap; gap:4px 12px; align-items:center; justify-content:space-between; text-align:left; padding:9px 0 9px 14px; font-size:14px; }
+  #viewUpgrade span { text-decoration:underline; text-underline-offset:3px; }
+  #routeUpgrade #hideUpgrade { width:44px; font-size:22px; }
+  #routeOptions summary { cursor:pointer; color:var(--accent); padding:12px 0; font-weight:700; }
+  .route .incl-wait { display:block; font-size:13px; color:var(--muted); }
+  .route .route-label { background:color-mix(in srgb,var(--accent) 12%,var(--card)); color:var(--accent); font-size:13px; font-weight:750; padding:4px 10px; border-radius:18px; display:inline-block; margin-bottom:6px; }
+  .route .route-label.problem { color:var(--warn); background:color-mix(in srgb,var(--warn) 10%,var(--card)); }
+  .route .route-label:empty, .route:not(.expanded) .route-body { display:none; }
+  .route .toggle-steps { display:flex; align-items:center; gap:6px; color:var(--accent); font-weight:700; font-size:14px; min-height:44px; padding:0; background:none; border:0; cursor:pointer; }
+  .route .toggle-steps:after { content:"⌄"; }
+  .route.expanded .toggle-steps:after { transform:rotate(180deg); }
+  .route .legs { margin:0; }
+  .route .route-body { border-top:1px solid color-mix(in srgb,var(--muted) 25%,transparent); }
+  .route .live-note { color:var(--warn); font-size:14px; font-weight:700; }
+  .route .live-note:empty { display:none; }
   /* ---------- refresh: colour, hero header, touch feedback ---------- */
   header.hero { margin: calc(-10px - env(safe-area-inset-top)) -16px 4px; padding: calc(16px + env(safe-area-inset-top)) 18px 18px;
     background: var(--hero-a); color: #fff; border-radius: 0 0 26px 26px;
@@ -1168,9 +1194,9 @@ header.hero[data-season="christmas"] .santa{display:block}
       </div>
       <div class="when" role="group" aria-label="Travel by">
         <div class="seg">
-          <button data-only="any" aria-pressed="true">Bus + MRT</button>
-          <button data-only="bus" aria-pressed="false">Bus only</button>
-          <button data-only="mrt" aria-pressed="false">MRT only</button>
+          <button data-only="any" aria-pressed="true">All</button>
+          <button data-only="bus" aria-pressed="false">Bus</button>
+          <button data-only="mrt" aria-pressed="false">Train</button>
         </div>
       </div>
       <div id="saveAs" class="save-as" hidden>Save destination as
@@ -1179,10 +1205,19 @@ header.hero[data-season="christmas"] .santa{display:block}
       </div>
       <button id="saveJourney" hidden class="chip" aria-pressed="false">☆ Save journey</button>
       <div id="planMapHost"></div>
+      <details id="routeOptions" hidden><summary>Route options</summary>
+      <label id="routeOrder" hidden><span>Sort by</span>
+        <select id="routeSort"><option value="time">Earliest arrival</option><option value="changes">Fewer transfers</option><option value="walk">Less walking</option></select>
+      </label>
       <div id="bufferChoices" hidden><b>Time to spare at each stop</b>
         <div role="group" aria-label="Preferred boarding margin"><button data-buffer="1">1 min</button><button data-buffer="3">3 min</button><button data-buffer="5">5 min</button></div>
         <small>Compare connections after walking. Trip totals use the original timetable.</small></div>
+      </details>
       <div id="routes" aria-live="polite"></div>
+    </div>
+    <div id="routeUpgrade" hidden>
+      <button type="button" id="viewUpgrade"><strong role="status"></strong><span>View route</span></button>
+      <button type="button" id="hideUpgrade" aria-label="Close">×</button>
     </div>
     <div class="sheet-foot row">
       <button class="btn ghost" id="swap" aria-label="Swap from and to">⇅</button>

@@ -17,8 +17,12 @@
 
 1. **Find a stop.** Search for `53231` to open Bishan Station without sharing your location. Check which buses are approaching, then pin a service or save the stop.
 2. **Decide when to leave.** Open **Focus mode**, pick a bus and set your walk time. Add 1, 3 or 5 minutes of spare time. The countdown pauses when predictions are unreliable or out of date.
-3. **Plan the whole trip.** Open **Where to?** and choose **Bus + MRT**, **Bus only** or **MRT only**. Compare the planned connection with the bus you could catch after walking or transferring. Rail times are estimates.
+3. **Plan the whole trip.** Open **Where to?** and choose **All**, **Bus** or **Train** (MRT). Tap **Show steps** to see the walking, riding and waiting breakdown. Compare the planned connection with the bus you could catch after walking or transferring. Rail times are estimates.
 4. **Save the journey.** Reopen it from Home or Favourites with your transport preference intact. You can also opt into shortcuts for repeat trips.
+
+## How the hybrid planner works
+
+The [routing notes](docs/hybrid-routing.md) cover timetable setup, comparison limits and fallback behaviour.
 
 ## Alerts while you travel
 

@@ -45,11 +45,29 @@ function cacheGet(path) {
 }
 function setOffline(on) { const el = $("offline"); if (el) el.hidden = !on; }
 
+const pendingRail = new WeakMap();
 async function api(path) {
   let r, d = {};
   try {
     r = await fetch(path);
-    try { d = await r.json(); } catch {}
+    if (r.ok && r.headers.get("content-type")?.includes("application/x-ndjson")) {
+      const stream = routePlanner.messages(r.body);
+      d = (await stream.next()).value;
+      if (!Array.isArray(d?.itineraries)) throw Error("Missing initial routes");
+      // Never let an interrupted second message take away the first results.
+      const check = (async () => {
+        for await (const update of stream) {
+          if (update.extra?.legs?.length) {
+            d.itineraries = [...d.itineraries,update.extra];
+            return update.extra;
+          }
+        }
+        return null;
+      })().catch(()=>null);
+      pendingRail.set(d,check);
+    } else {
+      try { d = await r.json(); } catch {}
+    }
   } catch (netErr) {
     r = null;
   }
@@ -1406,12 +1424,15 @@ function setOnly(o) {
   state.only = o;
   document.querySelectorAll("[data-only]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.only === o)));
   moveThumb(document.querySelector("[data-only]").parentElement);
-  if (state.lastRoutes) planTrip(); // re-plan straight away if routes are already showing
+  if (state.lastRoutes || planning) planTrip(); // re-plan straight away if routes are already showing
 }
 
-let planRequest = 0;
+let planRequest = 0, planning = false, comparison, sortOverride;
 async function planTrip() {
+  clearUpgrade();
   const request = ++planRequest;
+  planning = false;
+  $("routeOptions").hidden = true;
   setSec("plan", true);
   const from = state.from || (!$("from").value.trim() && state.here);
   const out = $("routes");
@@ -1421,6 +1442,7 @@ async function planTrip() {
   if (!from) return (out.innerHTML = `<p class="err">Pick a starting point, or allow location.</p>`);
   if (!state.to) return (out.innerHTML = `<p class="err">Pick a destination from the suggestions.</p>`);
   if (state.when !== "now" && !$("time").value) return (out.innerHTML = `<p class="err">Choose a time.</p>`);
+  planning = true;
   out.innerHTML = skeleton(3, "Finding routes");
 
   // Rain mode: check the forecast at the start point if we haven't yet
@@ -1428,21 +1450,24 @@ async function planTrip() {
 
   try {
     if (request !== planRequest) return;
-    const d = await fetchRoutes(from, dest, state.when, state.when !== "now" ? $("time").value : null, state.only);
+    const d = await fetchRoutes(from, dest, state.when, state.when !== "now" ? $("time").value : null, state.only, true);
     if (request !== planRequest) return;
     $("bufferChoices").hidden = !d.its.length;
     if (d.its.length) offerJourney(from, dest);
-    state.lastRoutes = { origin:from, destination:dest, its: d.its, when: state.when, target: d.target, fallback: d.fallback, stale: d._stale };
+    state.lastRoutes = { origin:from, destination:dest, ...d, when: state.when, stale: d._stale };
     renderRoutes();
     enterAnim(out);
+    if (d.check) watchUpgrade(state.lastRoutes, request);
   } catch (e) {
     if (request !== planRequest) return;
     out.innerHTML = `<p class="err">Couldn't get routes (${esc(e.message)}).</p>`;
+  } finally {
+    if (request === planRequest) planning = false;
   }
 }
 
 // Shared by the planner and the commute card. Applies rain, accessibility and fewer-transfer preferences.
-async function fetchRoutes(from, to, when = "now", time = null, only = "any") {
+async function fetchRoutes(from, to, when = "now", time = null, only = "any", manual = false) {
   const raining = !!state.rain?.raining;
   const lessWalk = raining || prefs.access;
   const qs = new URLSearchParams({
@@ -1452,19 +1477,27 @@ async function fetchRoutes(from, to, when = "now", time = null, only = "any") {
   if (time) qs.set("time", time);
   if (state.avoid.length) qs.set("avoid", state.avoid.join(","));
   if (prefs.fewer) qs.set("pref", "fewer");
+  if (manual) qs.set("compare", "1");
+  const key = qs.toString();
+  const reuse = manual && comparison?.key === key && Date.now()-comparison.at < 45000 && navigator.onLine;
   if (only === "bus" || only === "mrt") qs.set("only", only);
-  const d = await api(`/api/route?${qs}`);
-  let its = [...(d.itineraries || [])];
-  its.sort((a, b) => (a.affected - b.affected) ||
-    (prefs.fewer ? a.transfers - b.transfers : 0) ||
-    (lessWalk ? a.walkMetres - b.walkMetres : 0) ||
-    (a.minutes - b.minutes));
-  return { its, target: d.target, fallback: d.fallback, _stale: d._stale };
+  if (manual && only!=="bus" && typeof ReadableStream!=="undefined" && typeof TextDecoder!=="undefined")
+    qs.set("progress","1");
+  const searchedAt = reuse ? comparison.at : Date.now();
+  const d = reuse ? comparison.data : await api(`/api/route?${qs}`);
+  if (manual && !reuse && only==="any" && !d.partial && !d._stale)
+    comparison = { key, data:d, at:searchedAt };
+  const pool = d.itineraries || [];
+  const order = (manual && sortOverride) || (prefs.fewer ? "changes" : lessWalk ? "walk" : "time");
+  const its = routePlanner.ranked(pool,only,when,d.deadline,order);
+  const reference = when==="now" ? (d._stale || searchedAt) : when==="depart" ? d.requestedAt : null;
+  return { its, pool, order, reference, check:pendingRail.get(d), deadline:d.deadline, partial:d.partial, target:d.target, fallback:d.fallback, _stale:d._stale };
 }
 
 // Big interchanges where changing lines means a long walk; add a few minutes' buffer.
 const BIG_XFER = /dhoby ghaut|jurong east|outram park|paya lebar|serangoon|bishan|buona vista|botanic gardens|tampines|newton|little india|bayfront|marina bay|promenade|macpherson|chinatown|city hall|raffles place|bugis|woodlands|expo|caldecott|stevens|harbourfront|bukit panjang|sengkang|punggol|tanah merah/i;
 function transferWarnings(it) {
+  if (it.interchangeWalkIncluded) return [];
   const rides = it.legs.filter((l) => l.mode !== "WALK");
   const out = [];
   for (let i = 0; i < rides.length - 1; i++) {
@@ -1475,20 +1508,86 @@ function transferWarnings(it) {
   return [...new Set(out)];
 }
 
-function renderRoutes() {
+const loggedOptions = new WeakMap();
+function journeyParts(it, total) {
+  const {walk,ride} = routePlanner.breakdown(it);
+  const wait = total-walk-ride;
+  const parts = [["Walk",walk],["Ride",ride],["Wait",wait]].filter(([,n]) => n>0);
+  const bars = parts.map(([name,n]) => `<i class="part-${name.toLowerCase()}" style="flex:${n}"></i>`).join("");
+  const labels = parts.map(([name,n]) => `<span class="part-${name.toLowerCase()}"><b>${name}</b> ${n} min</span>`).join("");
+  return `<div class="journey-bar" aria-hidden="true">${bars}</div><div class="journey-parts">${labels}</div>`;
+}
+
+function clearUpgrade() {
+  $("routeUpgrade").hidden = true;
+  $("viewUpgrade").onclick = null;
+}
+
+async function watchUpgrade(plan, request) {
+  const extra = await plan.check;
+  const valid = () => request===planRequest && state.lastRoutes===plan;
+  if (!valid() || !extra || plan.pool.includes(extra)) return;
+  const offer = routePlanner.improvement(plan,state.only,extra);
+  // Keep the new choice available on a later explicit sort, even if it
+  // doesn't beat the current favourite. Never replace the visible list here.
+  plan.pool = [...plan.pool,extra];
+  if (!offer) return;
+  if (!plan.its.length) {
+    plan.its = offer.next;
+    $("bufferChoices").hidden = false;
+    offerJourney(plan.origin,plan.destination);
+    renderRoutes();
+    return;
+  }
+  const view=$("viewUpgrade");
+  view.querySelector("strong").textContent=offer.label;
+  $("routeUpgrade").hidden=false;
+  view.onclick=()=>{
+    if (!valid()) return clearUpgrade();
+    plan.its=offer.next;
+    renderRoutes(true);
+    const first=$("routes").querySelector(".card.route");
+    first?.focus({preventScroll:true});
+    first?.scrollIntoView({block:"start"});
+  };
+}
+
+function renderRoutes(expandFirst=false) {
+  clearUpgrade();
   const out = $("routes");
-  const { its, when, target, fallback, stale } = state.lastRoutes || {};
+  const { its, when, target, fallback, stale, partial, order, deadline } = state.lastRoutes || {};
+  $("routeOptions").hidden = !its?.length;
+  $("routeOrder").hidden = !(its?.length > 1);
+  $("routeSort").options[0].textContent = when==="arrive" ? "Latest departure" : "Earliest arrival";
+  $("routeSort").value = order || "time";
   if (!its?.length && state.only === "mrt") {
-    out.innerHTML = `<p class="muted">No MRT-only route found for this time and walking distance. Try a different time or choose Bus + MRT.</p>`;
+    out.innerHTML = `<p class="muted">No MRT-only route found for this time and walking distance. Try a different time or choose All.</p>`;
     return;
   }
   if (!its?.length) return (out.innerHTML =
     `<p class="muted">No routes at this time. Buses and MRT may have stopped for the night. Try "Leave at" a later time, or a nearby landmark.</p>`);
   out.innerHTML = stale ? `<p class="stale">Offline. these are the routes saved at ${sgTime(stale)}.</p>` : "";
+  if (partial) out.innerHTML += `<p class="stale">Some routes could not be checked. Try again shortly.</p>`;
   if (fallback === "bus") out.innerHTML += `<p class="stale">🌙 No bus + MRT route right now (the MRT may have closed). Showing bus-only routes.</p>`;
-  if (its.length > 1) out.innerHTML += `<p class="swipe-hint">‹ Swipe a route sideways to switch options ›</p>`;
+  const labels = routePlanner.badges(its,when,deadline,order);
+  const more = document.createElement("button");
+  more.className = "btn ghost";
+  more.textContent = "Show more routes";
+  const reveal = () => {
+    out.querySelectorAll(".card.route[hidden]").forEach(c=>{ c.hidden=false; });
+    more.remove();
+  };
+  more.onclick = () => {
+    const next = out.querySelector(".card.route[hidden]");
+    reveal();
+    next?.focus({preventScroll:true});
+  };
   its.forEach((it, idx) => {
-    const pills = it.legs.map((l) => {
+    const total = routePlanner.elapsed(it,state.lastRoutes.reference);
+    const walk = routePlanner.breakdown(it).walk;
+    const label = it.affected ? "uses disrupted line" : labels.get(it) || "";
+    const rides = it.legs.filter(l=>l.mode!=="WALK");
+    const pills = (rides.length ? rides : it.legs).map((l) => {
       if (l.mode === "WALK") return `<span class="pill walk" aria-label="Walk ${l.minutes} minutes">🚶 ${l.minutes}m</span>`;
       const bg = l.mode === "BUS" ? "var(--bus)" : `var(${lineVar(l.route)})`;
       return `<span class="pill" style="background:${bg}" aria-label="${l.mode === "BUS" ? "Bus" : "Train"} ${esc(l.route)}">${l.mode === "BUS" ? "🚌 " : ""}${esc(l.route)}</span>`;
@@ -1518,44 +1617,53 @@ function renderRoutes() {
       if (when === "arrive" && target) {
         const endSg = new Date(it.end + 8 * 3600e3);
         const endMin = endSg.getUTCHours() * 60 + endSg.getUTCMinutes();
-        if (endMin > target.h * 60 + target.m && endMin - (target.h * 60 + target.m) < 12 * 60) late = ` <span class="late">· arrives late</span>`;
+        if (deadline ? it.end > deadline : endMin > target.h * 60 + target.m && endMin - (target.h * 60 + target.m) < 12 * 60) late = ` <span class="late">· arrives late</span>`;
       }
       timesLine = `<div class="times-line">${when === "now" ? "" : "Leave "}${sgTime(it.start)} → arrive ${sgTime(it.end)}${late}</div>`;
     }
 
     const xfers = transferWarnings(it);
-    const tags = [
-      it.affected && `<span class="tag warn">uses disrupted line</span>`,
-      idx === 0 && !it.affected && (state.rain?.raining || prefs.access) && `<span class="tag l">least walking</span>`,
-      idx === 0 && !it.affected && prefs.fewer && it.transfers === 0 && `<span class="tag l">direct</span>`,
-    ].filter(Boolean).join("");
     const xferNote = xfers.length
       ? `<div class="times-line xfer">⏱ Long transfer walk at ${esc(xfers.join(", "))}. Allow 3–5 extra minutes.</div>` : "";
 
     const nudge = `<div class="connect" data-check="${idx}"></div>`;
     const card = document.createElement("div");
     card.className = `card route${idx === 0 ? " selected" : ""}${it.affected ? " affected" : ""}`;
+    card.hidden = idx>=3;
     card.tabIndex = 0;
-    card.setAttribute("aria-label", `Option ${idx + 1}, ${it.minutes} minutes`);
+    card.setAttribute("aria-label", `Option ${idx + 1}, ${total} minutes`);
     card.innerHTML = `
-      <div class="it-head"><b>${it.minutes} min${tags}</b>
-        <span class="meta">${it.fare ? `<span>$${it.fare.toFixed(2)}</span>` : ""}<span>${it.transfers ? `${it.transfers} transfer${it.transfers > 1 ? "s" : ""}` : "No transfers"}</span><span>${it.walkMetres} m walk</span></span></div>
+      <div class="route-label${it.affected ? " problem" : ""}">${label}</div>
+      <div class="it-head"><div><b>${total} min</b>${total > it.minutes ? '<small class="incl-wait">Includes wait</small>' : ""}</div>
+        <span class="meta"><span>${it.transfers ? `${it.transfers} transfer${it.transfers > 1 ? "s" : ""}` : "No transfers"}</span><span>Walk ${walk} min</span></span></div>
       ${timesLine}
-      <div class="jam" data-jam></div>
       <div class="legs">${pills}</div>
+      <div class="live-note"></div>
+      <div class="jam" data-jam></div>
+      <button class="toggle-steps" aria-controls="route-body-${idx}" aria-expanded="false">Show steps</button>
+      <div class="route-body" id="route-body-${idx}">
+      ${journeyParts(it,total)}
+      <div class="times-line">${it.fare ? `$${it.fare.toFixed(2)} · ` : ""}${it.walkMetres} m walk</div>
       ${nudge}
       <ol class="rail" aria-label="Step by step">${steps}</ol>
       ${xferNote}
       <button class="btn small take" data-take>I'm taking this route</button>
-      <button class="btn ride-go" data-ride hidden>▶ Start ride mode</button>`;
-    let logged = null;
+      <button class="btn ride-go" data-ride hidden>▶ Start ride mode</button></div>`;
+    let logged = loggedOptions.get(it);
     const rideBtn = card.querySelector("[data-ride]");
+    if (logged) {
+      const take = card.querySelector("[data-take]");
+      take.classList.add("done");
+      take.textContent = "✓ Added to your trips · tap to undo";
+      rideBtn.hidden = false;
+    }
     card.querySelector("[data-take]").onclick = (e) => {
       e.stopPropagation();
       const b = e.currentTarget;
       if (logged) {
         unlogTrip(logged);
         smartCommute.undo(logged.t);
+        loggedOptions.delete(it);
         logged = null;
         b.classList.remove("done");
         b.textContent = "I'm taking this route";
@@ -1563,6 +1671,7 @@ function renderRoutes() {
         return;
       }
       logged = logTrip(it);
+      loggedOptions.set(it,logged);
       smartCommute.record(it,logged.t);
       b.classList.add("done");
       b.textContent = "✓ Added to your trips · tap to undo";
@@ -1582,17 +1691,31 @@ function renderRoutes() {
     }));
 
     card.querySelectorAll("[data-fc]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); toggleForecast(b); }));
+    const expand = (node,open) => {
+      node.classList.toggle("expanded",open);
+      const button = node.querySelector(".toggle-steps");
+      button.setAttribute("aria-expanded",String(open));
+      button.textContent = open ? "Hide steps" : "Show steps";
+    };
+    if (idx===0 && expandFirst) expand(card,true);
     const select = () => {
-      out.querySelectorAll(".card.route").forEach((c) => c.classList.remove("selected"));
+      if (card.hidden) reveal();
+      const open = !card.classList.contains("expanded");
+      out.querySelectorAll(".card.route.selected").forEach(c => {
+        expand(c,false);
+        c.classList.remove("selected");
+      });
       card.classList.add("selected");
+      expand(card,open);
       smartCommute.check();
       mapShowRoute(it);
       refreshNudges();
     };
-    card.onclick = select;
-    card.onkeydown = (e) => { if (e.target === card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); select(); } };
+    card.onclick = e => { if (!e.target.closest(".route-body,.jam")) select(); };
+    card.onkeydown = e => { if (e.target === card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); select(); } };
     out.appendChild(card);
   });
+  if (its.length>3) out.appendChild(more);
   smartCommute.check();
   mapShowRoute(its[0]);
   refreshNudges();
@@ -1640,11 +1763,13 @@ async function refreshNudges() {
       ? `<div class="outcome"><b>Estimated arrival ~${sgTime(arrival)}</b><small>Based on these departures and planned travel times.</small></div>`
       : '<div class="outcome">Connection uncertain. Check another route.</div>';
     el.innerHTML = checks.map(c=>connectionCopy(c,live)).join("") + outcome;
-    const line = el.closest(".route").querySelector(".times-line:not(.xfer)");
-    if (line && live && !line.dataset.marked) {
-      line.prepend("Timetable · ");
-      line.dataset.marked = "yes";
-    }
+    const card = el.closest(".route");
+    const it = plan.its[Number(el.dataset.check)];
+    const changed = arrival && it.end && Math.abs(arrival-it.end)>=60000;
+    const uncertain = live && checks.length && !arrival;
+    card.querySelector(".live-note").textContent = uncertain ? "Connection uncertain. Check another route."
+      : live && changed ? `Estimated arrival ~${sgTime(arrival)}` : "";
+    if (!it.affected) card.querySelector(".route-label").hidden = !!(uncertain || (live && changed));
   }
   if (commute && commute.isConnected) {
     const {nudge,svc,walk} = commute.dataset;
@@ -1863,7 +1988,8 @@ function setupSettings() {
   const bind = (id, key) => ($(id).onchange = (e) => {
     prefs[key] = e.target.checked; savePrefs(); applyPrefs();
     if (key !== "big" && key !== "haptic") {
-      if (state.lastRoutes) planTrip();
+      sortOverride = null;
+      if (state.lastRoutes || planning) planTrip();
       commuteAt = 0; renderCommute(true);
       if (state.activeStop) showArrivals(state.activeStop);
     }
@@ -2190,11 +2316,11 @@ function updateDepartureHints() {
 function renderJourneys() {
   const saved = favs.journeys || [];
   $("journeyList").innerHTML = saved.map((j,i) =>
-    `<div class="journey"><button data-trip="${i}"><b>${esc(j.to.name)}</b><small>From ${esc(j.from?.name || "current location")} · ${j.only === "bus" ? "Bus only" : j.only === "mrt" ? "MRT only" : "Bus + MRT"}</small></button>
+    `<div class="journey"><button data-trip="${i}"><b>${esc(j.to.name)}</b><small>From ${esc(j.from?.name || "current location")} · ${j.only === "bus" ? "Bus" : j.only === "mrt" ? "Train" : "All"}</small></button>
       <button data-remove="${i}" aria-label="Remove trip to ${esc(j.to.name)}">×</button></div>`).join("");
   $("journeyEmpty").hidden = !!saved.length;
   $("quickTrips").innerHTML = saved.map((j,i) =>
-    `<button class="chip" data-trip="${i}" title="From ${esc(j.from?.name || "current location")}">★ ${esc(j.to.name)} <small>${j.only === "bus" ? "Bus" : j.only === "mrt" ? "MRT" : "Mixed"}</small></button>`).join("");
+    `<button class="chip" data-trip="${i}" title="From ${esc(j.from?.name || "current location")}">★ ${esc(j.to.name)} <small>${j.only === "bus" ? "Bus" : j.only === "mrt" ? "Train" : "All"}</small></button>`).join("");
   $("quickTrips").hidden = !saved.length;
 }
 
@@ -2236,11 +2362,20 @@ function setupCommuterTools() {
   });
   const invalidate = () => {
     planRequest++;
+    clearUpgrade();
+    planning = false;
+    sortOverride = null;
+    $("routeOptions").hidden = true;
     state.lastRoutes = null;
     $("saveJourney").hidden = $("bufferChoices").hidden = true;
     $("routes").replaceChildren();
   };
-  for (const id of ["from","to"]) $(id).addEventListener("input",invalidate);
+  for (const id of ["from","to","time"]) $(id).addEventListener("input",invalidate);
+  document.querySelectorAll("[data-when]").forEach(btn=>btn.addEventListener("click",()=>{
+    if (state.when!==btn.dataset.when) invalidate();
+    setWhen(btn.dataset.when);
+  }));
+  $("hideUpgrade").onclick=clearUpgrade;
   for (const id of ["swap","useHere"]) $(id).addEventListener("click",invalidate);
   for (const id of ["quickTrips","journeyList"]) $(id).onclick = e => {
     const btn = e.target.closest("button");
@@ -2325,7 +2460,13 @@ function setupCommuterTools() {
 function boot() {
   autocomplete($("from"), "from");
   autocomplete($("to"), "to");
-  document.querySelectorAll("[data-when]").forEach((b) => (b.onclick = () => setWhen(b.dataset.when)));
+  $("routeSort").onchange = () => {
+    const p = state.lastRoutes;
+    if (!p?.pool || planning) return;
+    p.order = sortOverride = $("routeSort").value;
+    p.its = routePlanner.ranked(p.pool,state.only,p.when,p.deadline,p.order);
+    renderRoutes();
+  };
   document.querySelectorAll("[data-only]").forEach((b) => (b.onclick = () => setOnly(b.dataset.only)));
   $("swap").onclick = () => {
     // an empty From means "current location", so carry that across when swapping

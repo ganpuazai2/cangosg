@@ -240,6 +240,15 @@ National Day|国庆日|Hari Kebangsaan|தேசிய நாள்
 Deepavali|屠妖节|Deepavali|தீபாவளி`);
   add(`Too late|来不及|Terlepas|தாமதம்
 Edit|编辑|Sunting|திருத்து
+First and last buses|首末班车|Bas pertama dan terakhir|முதல், கடைசி பேருந்துகள்
+Finished for today|今日已收车|Tamat untuk hari ini|இன்று முடிந்தது
+Not running|不运行|Tidak beroperasi|இயங்காது
+Weekday|平日|Hari bekerja|வார நாள்
+Saturday|星期六|Sabtu|சனி
+Sunday, holiday|星期日、假日|Ahad, cuti umum|ஞாயிறு, விடுமுறை
+First|首班|Pertama|முதல்
+Last|末班|Terakhir|கடைசி
+From LTA's timetable. Be there a few minutes early.|根据陆交局时刻表，请提早几分钟到站。|Mengikut jadual LTA. Tiba beberapa minit lebih awal.|LTA கால அட்டவணைப்படி. சில நிமிடங்கள் முன்னதாக வாருங்கள்.
 Undo|撤销|Buat asal|செயல்தவிர்
 Or buzz me when the bus is|或在巴士还有以下时间时提醒我|Atau ingatkan saya apabila bas tinggal|அல்லது பேருந்து இவ்வளவு தொலைவில் நினைவூட்டு
 2 min away|还有 2 分钟时|2 minit sebelum tiba|2 நிமிடம் முன்
@@ -300,6 +309,8 @@ Type a stop name, road, bus number, place or postal code.|输入站名、路名�
     return key
       .replace(/^Arrive (\d+) min earlier$/,(_,n)=>pick("早 "+n+" 分钟到达","Tiba "+n+" min lebih awal",n+" நிமிடம் முன்னதாகச் சேரலாம்"))
       .replace(/^From (.+) · (All|Bus|Train)$/,(_,a,b)=>{const t=x=>dictionary.get(x.toLowerCase())?.[index]||x;return pick("从 ","Dari ","தொடக்கம்: ")+t(a)+" · "+t(b);})
+      .replace(/^Last bus (.+)$/,(_,t)=>pick("末班车 ","Bas terakhir ","கடைசி பேருந்து ")+t)
+      .replace(/^First bus: (\S+) at (.+)$/,(_,b,t)=>pick("首班车："+b+" 路，","Bas pertama: "+b+", ","முதல் பேருந்து: "+b+", ")+t)
       .replace(/^Leave (\d+) min later$/,(_,n)=>pick("晚 "+n+" 分钟出发","Bertolak "+n+" min kemudian",n+" நிமிடம் தாமதமாகப் புறப்படலாம்"))
       .replace(" · Leave in ",pick(" · 出发倒计时 "," · Bertolak dalam "," · புறப்பட இன்னும் "))
       .replace(" · Leave now"," · "+dictionary.get("leave now")[index])

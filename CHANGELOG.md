@@ -2,6 +2,13 @@
 
 Plain-language record of every change to the app, newest first.
 
+## 2027-01-02
+
+- **Last bus.** In its final hour, a bus shows "Last bus 11:34 pm" on Home and on the stop sheet.
+- The stop sheet lists the evening buses that have finished for today, and has a "First and last buses" list for weekdays, Saturdays, and Sundays or holidays.
+- When nothing is running, you see which bus starts first and when.
+- Times come from LTA's timetable and are refreshed each time the app is published.
+
 ## 2027-01-01
 
 - **New Year banner.** A night skyline with 2027 in light bulbs, the Singapore Flyer as the zero and the MRT passing below. Tap it for a firework. Runs until 10 January, then the usual skyline returns.

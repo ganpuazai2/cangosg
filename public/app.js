@@ -224,11 +224,47 @@ function usualFreq(svc) {
   return v && v !== "-" && v !== "0" ? `usually every ${v.replace("-", "–")} min` : "";
 }
 
+// ================= first and last buses =================
+function lastBusTag(stop, svc) {
+  const at = busTimes.lastSoon(stop.code, svc);
+  return at ? `<span class="last-bus">Last bus ${sgTime(at)}</span>` : "";
+}
+function firstBusLine(stop) {
+  const f = busTimes.nextFirst(stop.code);
+  return f ? `<p class="muted">First bus: ${esc(f.svc)} at ${sgTime(f.at)}</p>` : "";
+}
+const timesView = { open: false, type: null }; // survives the automatic refresh
+function timesPanel(stop, services) {
+  if (!Object.keys(busTimes.get(stop.code)).length) return "";
+  const today = busTimes.day().type, type = timesView.type ?? today;
+  const gone = busTimes.finished(stop.code, upcoming(services).map((s) => s.service));
+  const rows = busTimes.table(stop.code, type).map((r) =>
+    `<tr><th scope="row">${esc(r.svc)}</th>${r.last ? `<td>${sgTime(r.first)}</td><td>${sgTime(r.last)}</td>` : `<td colspan="2">Not running</td>`}</tr>`).join("");
+  return `${gone.length ? `<p class="gone"><b>Finished for today</b> <span>${gone.map(esc).join(", ")}</span></p>` : ""}
+    <details class="times-all"${timesView.open ? " open" : ""}><summary>First and last buses</summary>
+      <div class="seg" role="group" aria-label="Day">${["Weekday", "Saturday", "Sunday, holiday"].map((d, i) => `<button data-day="${i}" aria-pressed="${i === type}">${d}</button>`).join("")}</div>
+      <table><thead><tr><th scope="col">Bus</th><th scope="col">First</th><th scope="col">Last</th></tr></thead><tbody>${rows}</tbody></table>
+      <p class="muted">From LTA's timetable. Be there a few minutes early.</p></details>`;
+}
+function wireTimes(root, stop, services) {
+  const d = root.querySelector(".times-all");
+  if (!d) return;
+  d.ontoggle = () => { timesView.open = d.open; };
+  d.querySelectorAll("[data-day]").forEach((b) => (b.onclick = () => {
+    timesView.type = +b.dataset.day;
+    const t = document.createElement("template");
+    t.innerHTML = timesPanel(stop, services);
+    d.replaceWith(t.content.querySelector(".times-all"));
+    wireTimes(root, stop, services);
+    root.querySelector(`[data-day="${b.dataset.day}"]`).focus();
+  }));
+}
+
 // ================= arrivals rendering =================
 // walkMin: minutes to walk to this stop (null if unknown). Buses you can't reach in time are struck out.
 const lastLed = {};
 function arrivalRows(services, walkMin, stop = {}) {
-  if (!services.length) return "<p class='muted'>No services right now.</p>";
+  if (!services.length) return `<p class='muted'>No services right now.</p>${firstBusLine(stop)}`;
   let anySched = false, anyMiss = false, anyUnstable = false;
   const now = Date.now();
   const rows = services.map((s) => {
@@ -256,7 +292,7 @@ function arrivalRows(services, walkMin, stop = {}) {
     const freq = noLive || state.feedDown ? usualFreq(s.service) : "";
     return `<div class="svc"><div class="no">${esc(s.service)}</div><div>
       <div class="times">${times || "<span class='muted'>No timing</span>"}${shaky ? `<span class="tag unstable" title="This bus's timing jumped or doesn't match its GPS. It may not show up as predicted.">timing unstable</span>` : ""}</div>
-      ${[headsign(s, stop), freq].filter(Boolean).map((t) => `<div class="freq">${esc(t)}</div>`).join("")}</div></div>`;
+      ${[headsign(s, stop), freq].filter(Boolean).map((t) => `<div class="freq">${esc(t)}</div>`).join("")}${lastBusTag(stop, s.service)}</div></div>`;
   }).join("");
   const notes = [
     anySched && "* scheduled, bus not tracked live",
@@ -492,7 +528,7 @@ function glanceShell(s) {
 async function loadHome(el, s) {
   const first = !el.querySelector(".g-board");
   try {
-    const data = await api(`/api/arrivals?stop=${s.code}`);
+    const [data] = await Promise.all([api(`/api/arrivals?stop=${s.code}`), busTimes.load(s.code)]);
     if (!data._stale) observeEta(s, data.services);
     homeData[s.code] = data;
     paintHome(el, s, data, first);
@@ -527,7 +563,7 @@ function upcoming(services) {
 function glanceRows(s, services, walk, fresh, ts) {
   const now = Date.now();
   const rows = upcoming(services).map((x) => ({ ...x, pin: isPinned(s.code, x.service) })).sort((a, b) => b.pin - a.pin);
-  if (!rows.length) return `<p class="muted">No buses right now. Even buses need a rest 😴</p>`;
+  if (!rows.length) return `<p class="muted">No buses right now. Even buses need a rest 😴</p>${firstBusLine(s)}`;
   const all = rows.length, limit = homeOpen[s.code] ? all : Math.max(HOME_ROWS, rows.filter((r) => r.pin).length);
   const html = rows.slice(0, limit).map((r) => {
     const [b1, ...rest] = r.next, m1 = minsTo(b1);
@@ -548,7 +584,7 @@ function glanceRows(s, services, walk, fresh, ts) {
       prefs.access && b1.wab && `<span aria-label="wheelchair accessible">♿</span>`].filter(Boolean).join(" · ") + (BUS_TYPE[b1.type] ? `<wbr><span class="g-type"> · <span>${BUS_TYPE[b1.type]}</span></span>` : "");
     const then = rest.length ? `<span class="g-then"><span>then</span> ${rest.map((b) => minsTo(b)).join(", ")}</span>` : "";
     return `<button class="g-row${r.pin ? " pinned" : ""}${fresh ? " fresh" : ""}" data-svc="${esc(r.service)}">
-      <span class="g-no">${esc(r.service)}</span><span class="${cls}">${big}</span><span class="g-info"><span>${info}</span>${then}</span>${pill}</button>`;
+      <span class="g-no">${esc(r.service)}</span><span class="${cls}">${big}</span><span class="g-info"><span>${info}</span>${then}${lastBusTag(s, r.service)}</span>${pill}</button>`;
   }).join("");
   const toggle = all > limit ? `<button class="linkbtn g-all" data-all>Show all ${all} buses</button>`
     : homeOpen[s.code] && all > HOME_ROWS ? `<button class="linkbtn g-all" data-all>Show fewer</button>` : "";
@@ -2151,18 +2187,19 @@ async function showArrivals(stop, dock = false) {
   if (dock) openSheet("stopSheet");
   const box = $("arrivals");
   const first = !box.firstChild || box.dataset.code !== stop.code;
-  if (first) box.innerHTML = skeleton(1, `Loading ${stop.name}`);
+  if (first) { box.innerHTML = skeleton(1, `Loading ${stop.name}`); Object.assign(timesView, { open: false, type: null }); }
   box.dataset.code = stop.code;
   try {
-    const [{ services, ts, _stale }] = await Promise.all([api(`/api/arrivals?stop=${stop.code}`), getStops()]);
+    const [{ services, ts, _stale }] = await Promise.all([api(`/api/arrivals?stop=${stop.code}`), getStops(), busTimes.load(stop.code)]);
     if (state.activeStop?.code !== stop.code) return;
     if (!_stale) observeEta(stop, services);
     const walk = walkMins(stop);
     // keep an open report panel open across auto-refreshes
     if (box.querySelector('[data-report][aria-expanded="true"]')) return;
-    box.innerHTML = stopCard(stop, (_stale ? "" : approachStrip(stop, services)) + arrivalRows(services, walk, stop), ts || Date.now(), _stale);
+    box.innerHTML = stopCard(stop, (_stale ? "" : approachStrip(stop, services)) + arrivalRows(services, walk, stop) + timesPanel(stop, services), ts || Date.now(), _stale);
     wireStar(box, stop);
     wireReport(box, stop, services);
+    wireTimes(box, stop, services);
     if (!_stale) mapShowBuses(stop, services, first);
   } catch (e) {
     box.innerHTML = `<div class="card err">Couldn't load arrivals (${esc(e.message)}).</div>`;

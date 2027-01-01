@@ -22,7 +22,7 @@
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script defer src="/connections.js"></script>
 <script defer src="/planner.js"></script>
-<script defer src="/festive.js"></script>
+<script defer src="/festive.js"></script><script defer src="/lastbus.js"></script>
 <script defer src="/app.js"></script>
 <script defer src="/languages.js"></script>
 <script defer src="/commute.js"></script>
@@ -944,6 +944,17 @@ body.big .g-info,body.big .g-open small,body.big .g-tip{font-size:16px}
 .miss-note{margin:8px 0 0;font-size:14px;color:var(--muted)}
 
 #remDest{margin:0}#remDest:empty{display:none}
+/* First and last buses */
+.last-bus{display:block;width:fit-content;font-size:12.5px;font-weight:800;color:var(--bad)}
+.g-info:has(.last-bus) .g-type{display:none}
+.board .last-bus{color:var(--led);font-size:14px}
+.gone{margin:12px 0 0;font-size:14px}.gone span{color:var(--muted)}
+.times-all{margin-top:10px}.times-all summary{min-height:44px;display:flex;align-items:center;gap:8px;font-weight:700;color:var(--accent);cursor:pointer;list-style:none;-webkit-tap-highlight-color:transparent}
+.times-all summary::-webkit-details-marker{display:none}
+.times-all summary::after{content:"›";font-size:18px;line-height:1;transform:rotate(90deg)}.times-all[open] summary::after{transform:rotate(-90deg)}
+.times-all table{width:100%;border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums}
+.times-all :is(th,td){padding:9px 4px;text-align:right;border-top:1px solid var(--line);font-size:15px}.times-all :is(th:first-child){text-align:left}
+.times-all thead th{border:0;color:var(--muted);font-size:13px;font-weight:600}.times-all .muted{font-size:13px}
 /* Saved rows, edit and undo */
 .sub-h{display:flex;align-items:baseline;gap:8px}
 #favEditBtn{margin-left:auto;min-height:44px;padding:0 4px}

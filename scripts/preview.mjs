@@ -17,7 +17,7 @@ createServer(async (req,res)=>{
   }
   if(url.pathname==="/_vercel/insights/script.js") return res.writeHead(204).end();
   const file=url.pathname==="/" ? "/index.html" : url.pathname;
-  if(!/^\/(icons\/)?[\w.-]+$/.test(file))return res.writeHead(404).end();
+  if(!/^\/(icons\/|times\/)?[\w.-]+$/.test(file))return res.writeHead(404).end();
   try{
     const body=await readFile(new URL("../public"+file,import.meta.url));
     res.writeHead(200,{"Content-Type":mime[extname(file)] || "application/octet-stream","Cache-Control":"no-cache"}).end(body);

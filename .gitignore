@@ -9,3 +9,5 @@ PLAN-*.md
 .env*
 
 api/_rail.gz
+
+public/times/

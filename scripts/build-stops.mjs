@@ -3,7 +3,8 @@
 // Format: [[code, name, road, lat, lng], ...]
 // Never fails the build: without a key it keeps whatever file already exists.
 
-import { writeFile, access } from "node:fs/promises";
+import { writeFile, access, mkdir } from "node:fs/promises";
+import { packTimes } from "./bus-times.mjs";
 import { fileURLToPath } from "node:url";
 
 const OUT = new URL("../public/stops.json", import.meta.url);
@@ -45,6 +46,32 @@ async function main() {
   await writeFile(OUT, JSON.stringify(rows));
   console.log(`[stops] wrote ${rows.length} stops`);
   await buildServices();
+  await buildTimes();
+}
+
+// public/times/76.json: first and last bus for every stop starting with 76 (see public/lastbus.js).
+// If this fails the app simply leaves those times out.
+async function buildTimes() {
+  try {
+    const page = async (skip) => {
+      const r = await fetch(`https://datamall2.mytransport.sg/ltaodataservice/BusRoutes?$skip=${skip}`,
+        { headers: { AccountKey: key, accept: "application/json" }, signal: AbortSignal.timeout(20000) });
+      if (!r.ok) throw new Error(`DataMall ${r.status}`);
+      return (await r.json()).value || [];
+    };
+    const rows = [];
+    for (let skip = 0, more = true; more && skip < 60000; skip += 4000) {
+      const pages = await Promise.all(Array.from({ length: 8 }, (_, i) => page(skip + i * 500)));
+      rows.push(...pages.flat());
+      more = pages.every((p) => p.length === 500);
+    }
+    const files = packTimes(rows);
+    await mkdir(new URL("../public/times/", import.meta.url), { recursive: true });
+    await Promise.all(Object.entries(files).map(([k, v]) => writeFile(new URL(`../public/times/${k}.json`, import.meta.url), JSON.stringify(v))));
+    console.log(`[stops] wrote first and last buses from ${rows.length} rows`);
+  } catch (e) {
+    console.warn("[stops] first and last buses failed:", e.message);
+  }
 }
 
 // public/services.json: { "52": ["5-08", "10-16", "8-10", "12-15"] }

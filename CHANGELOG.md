@@ -2,6 +2,11 @@
 
 Plain-language record of every change to the app, newest first.
 
+## 2027-01-01
+
+- **New Year banner.** A night skyline with 2027 in light bulbs, the Singapore Flyer as the zero and the MRT passing below. Tap it for a firework. Runs until 10 January, then the usual skyline returns.
+- "Peak hour" now shows on working weekdays only, not on weekends or public holidays.
+
 ## 2026-12-14
 
 ### Planning and connections

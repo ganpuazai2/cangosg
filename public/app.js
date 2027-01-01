@@ -2167,8 +2167,8 @@ function setupFeel() {
   const tickClock = () => {
     const now = new Date();
     const h = Number(now.toLocaleString("en-GB", { hour: "numeric", hour12: false, timeZone: "Asia/Singapore" }));
-    $("greetTxt").textContent = h < 5 ? "Late night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-    $("greetSub").textContent = h < 5 ? " Most buses are asleep" : (h >= 7 && h < 9) || (h >= 17 && h < 20) ? " Peak hour, give yourself a few extra min"
+    $("greetTxt").textContent = document.querySelector(".hero").dataset.season === "newyear" ? "Happy New Year" : h < 5 ? "Late night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+    $("greetSub").textContent = h < 5 ? " Most buses are asleep" : isPeak(Date.now()) ? " Peak hour, give yourself a few extra min"
       : h < 12 ? " Let's get you moving" : h < 18 ? " Where are we off to?" : " Heading home?";
     $("clock").textContent = now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Singapore" });
   };

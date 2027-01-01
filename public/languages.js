@@ -19,6 +19,7 @@ Good afternoon|下午好|Selamat petang|மதிய வணக்கம்
 Good evening|晚上好|Selamat malam|மாலை வணக்கம்
 Late night|深夜了|Lewat malam|நள்ளிரவு
 Most buses are asleep|大部分巴士已停驶|Kebanyakan bas sudah tamat perkhidmatan|பெரும்பாலான பேருந்து சேவைகள் முடிந்தன
+Happy New Year|新年快乐|Selamat Tahun Baharu|புத்தாண்டு வாழ்த்துகள்
 Peak hour, give yourself a few extra min|高峰时段，请预留几分钟|Waktu puncak, luangkan sedikit masa tambahan|நெரிசல் நேரம், சில நிமிடங்கள் முன்னதாகக் கிளம்புங்கள்
 Let's get you moving|准备出发吧|Jom bergerak|புறப்படலாம்
 Where are we off to?|今天去哪儿？|Nak ke mana?|எங்கே செல்லலாம்?

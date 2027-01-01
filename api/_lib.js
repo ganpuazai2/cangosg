@@ -16,7 +16,13 @@ export async function datamall(path, signal) {
 // OneMap tokens last ~3 days. Cache in module scope so warm functions reuse it.
 let tokenCache = { token: null, exp: 0 };
 
-export async function onemapToken() {
+let pendingToken;
+export function onemapToken() {
+  // Parallel route requests share a single token refresh on cold starts.
+  return pendingToken ??= getToken().finally(() => { pendingToken = null; });
+}
+
+async function getToken() {
   const now = Date.now() / 1000;
   if (tokenCache.token && tokenCache.exp - 3600 > now) return tokenCache.token;
   const email = process.env.ONEMAP_EMAIL;
@@ -36,10 +42,10 @@ export async function onemapToken() {
   return tokenCache.token;
 }
 
-export async function onemap(path, { auth = false } = {}) {
+export async function onemap(path, { auth = false, signal } = {}) {
   const headers = {};
   if (auth) headers.Authorization = await onemapToken();
-  const r = await fetch(`${ONEMAP}${path}`, { headers });
+  const r = await fetch(`${ONEMAP}${path}`, { headers, signal });
   if (!r.ok) throw new Error(`OneMap ${r.status}`);
   return r.json();
 }

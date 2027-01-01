@@ -46,11 +46,29 @@ function cacheGet(path) {
 }
 function setOffline(on) { const el = $("offline"); if (el) el.hidden = !on; }
 
+const pendingRail = new WeakMap();
 async function api(path) {
   let r, d = {};
   try {
     r = await fetch(path);
-    try { d = await r.json(); } catch {}
+    if (r.ok && r.headers.get("content-type")?.includes("application/x-ndjson")) {
+      const stream = routePlanner.messages(r.body);
+      d = (await stream.next()).value;
+      if (!Array.isArray(d?.itineraries)) throw Error("Missing initial routes");
+      // Never let an interrupted second message take away the first results.
+      const check = (async () => {
+        for await (const update of stream) {
+          if (update.extra?.legs?.length) {
+            d.itineraries = [...d.itineraries,update.extra];
+            return update.extra;
+          }
+        }
+        return null;
+      })().catch(()=>null);
+      pendingRail.set(d,check);
+    } else {
+      try { d = await r.json(); } catch {}
+    }
   } catch (netErr) {
     r = null;
   }
@@ -112,23 +130,28 @@ function saveFavs() {
 }
 const isFavStop = (code) => favs.stops.some((s) => s.code === code);
 const isFavPlace = (p) => !!p && favs.places.some((x) => x.lat === p.lat && x.lng === p.lng);
+// Removing something you saved can always be undone from the message
+function removeSaved(text, change) {
+  const before = JSON.stringify(favs);
+  const sync = () => { saveFavs(); refreshStars(); syncStarTo(); };
+  change(); sync();
+  toast(text, () => { Object.assign(favs, JSON.parse(before)); sync(); });
+}
 function toggleStop(stop) {
-  if (isFavStop(stop.code)) favs.stops = favs.stops.filter((s) => s.code !== stop.code);
-  else favs.stops.push({ code: stop.code, name: stop.name, road: stop.road || "", lat: stop.lat, lng: stop.lng });
+  if (isFavStop(stop.code)) return removeSaved("Removed from favourites", () => (favs.stops = favs.stops.filter((s) => s.code !== stop.code)));
+  favs.stops.push({ code: stop.code, name: stop.name, road: stop.road || "", lat: stop.lat, lng: stop.lng });
   saveFavs();
   refreshStars();
-  syncStopSheet();
-  const on = isFavStop(stop.code);
   document.querySelectorAll(`[data-star="${stop.code}"]`).forEach(pop);
-  toast(on ? "★ Saved to favourites" : "Removed from favourites");
+  toast("★ Saved to favourites");
 }
 function togglePlace(p) {
-  if (isFavPlace(p)) favs.places = favs.places.filter((x) => !(x.lat === p.lat && x.lng === p.lng));
-  else favs.places.push({ name: p.name, address: p.address, lat: p.lat, lng: p.lng });
+  if (isFavPlace(p)) return removeSaved("Place removed", () => (favs.places = favs.places.filter((x) => !(x.lat === p.lat && x.lng === p.lng))));
+  favs.places.push({ name: p.name, address: p.address, lat: p.lat, lng: p.lng });
   saveFavs();
   syncStarTo();
   pop($("starTo"));
-  toast(isFavPlace(p) ? "★ Place saved" : "Place removed");
+  toast("★ Place saved");
 }
 function syncStarTo() {
   const b = $("starTo");
@@ -336,12 +359,12 @@ function renderFavs() {
   $("favPlacesEmpty").hidden = !!favs.places.length;
   setSecCount("favs", favs.places.length ? `${favs.places.length} place${favs.places.length > 1 ? "s" : ""}` : "");
   $("favPlaces").innerHTML = favs.places.map((p, i) =>
-    `<button class="chip" data-i="${i}" aria-label="Plan route to ${esc(p.name)}">📍 ${esc(p.name)}<span class="x" data-x="${i}" role="button" aria-label="Remove ${esc(p.name)}">×</span></button>`).join("");
-  $("favPlaces").querySelectorAll(".chip").forEach((c) => (c.onclick = (e) => {
-    const p = favs.places[c.dataset.i];
-    if (e.target.dataset.x !== undefined) return togglePlace(p);
-    openSheet("planSheet"); state.to = p; $("to").value = p.name; syncStarTo(); planTrip();
-  }));
+    `<div class="journey"><button data-go="${i}"><b>${esc(p.name)}</b><small>Plan a trip here</small></button>
+      <button data-remove="${i}" aria-label="Remove ${esc(p.name)}">×</button></div>`).join("");
+  $("favPlaces").onclick = (e) => {
+    const btn = e.target.closest("button"), p = btn && favs.places[btn.dataset.go ?? btn.dataset.remove];
+    if (p) btn.dataset.go ? planTo(null, p) : togglePlace(p);
+  };
   renderJourneys();
   renderHome();
 }
@@ -394,7 +417,6 @@ function renderHome() {
   }
   refreshHome();
   renderFavEdit();
-  syncStopSheet();
 }
 // Show one stop's times on Home, from a chip, a search or a shared link
 function showStop(stop) {
@@ -424,12 +446,23 @@ async function openLinkedStop() {
   document.querySelector('[name="apple-mobile-web-app-title"]').content = stop.name;
   showStop(stop);
 }
-// Edit saved stops: move up/down, rename, remove
+// Saved stops with their next buses. Edit swaps to a list you can reorder, rename and clear
+let favEditing = false;
 function renderFavEdit() {
-  const box = $("favEdit");
-  $("favEmpty").hidden = !!favs.stops.length;
-  setSecCount("savedstops", favs.stops.length ? String(favs.stops.length) : "");
-  if (!favs.stops.length) { box.innerHTML = ""; return; }
+  const box = $("favEdit"), rows = $("favStops"), btn = $("favEditBtn"), none = !favs.stops.length;
+  if (none) favEditing = false;
+  $("favEmpty").hidden = !none;
+  btn.hidden = none;
+  btn.textContent = favEditing ? "Done" : "Edit";
+  box.hidden = !favEditing; rows.hidden = favEditing || none;
+  setSecCount("savedstops", none ? "" : String(favs.stops.length));
+  if (!favEditing) {
+    box.innerHTML = "";
+    const list = favs.stops.map(withDistance), want = JSON.stringify(list);
+    if (rows.dataset.want === want) return;
+    rows.dataset.want = want;
+    return fillStopRows(rows, list);
+  }
   box.innerHTML = `<small>Order here is the order on your home screen. Nicknames like "Home stop" are optional.</small><ul>` +
     favs.stops.map((s, i) => `<li data-i="${i}">
       <span class="code">${esc(s.code)}</span>
@@ -626,7 +659,7 @@ function openRemind(stop, svc) {
   sh.hidden = false;
   sh.querySelectorAll("[data-lead]").forEach((b) => (b.onclick = () => { addRemind(stop, svc, +b.dataset.lead); sh.hidden = true; }));
   sh.querySelector("#remCancel").onclick = () => (sh.hidden = true);
-  sh.querySelector("[data-lead]").focus();
+  $("timeAlarm").focus();
 }
 async function addRemind(stop, svc, lead) {
   // set up sound now: browsers only allow audio that starts from a tap
@@ -728,8 +761,7 @@ function setTab(name) {
     mapDock("map");
     if (state.here || state.activeStop) { ensureMap(); $("mapEmpty").hidden = true; setTimeout(() => map.m?.invalidateSize(), 60); }
   }
-  if (name === "favs") renderFavEdit();
-  if (name === "nearby") loadNearbyTimes();
+  loadRowTimes();
 }
 let sheetReturn = null;
 function openSheet(id) {
@@ -739,7 +771,7 @@ function openSheet(id) {
   sh.hidden = false;
   document.body.classList.add("sheet-open");
   if (id === "searchSheet") { $("stopQuery").focus(); $("stopQuery").select(); } // straight away, or iPhones keep the keyboard shut
-  if (id === "planSheet") { mapDock("plan"); refreshNudges(); setTimeout(() => (!state.to ? $("to").focus() : null), 300); }
+  if (id === "planSheet") { mapDock("plan"); refreshNudges(); sh.querySelectorAll(".seg").forEach(moveThumb); setTimeout(() => (!state.to ? $("to").focus() : null), 300); }
 }
 function closeSheet(id) {
   const sh = $(id);
@@ -772,7 +804,6 @@ function setupSheets() {
     const open = [...document.querySelectorAll(".sheet")].reverse().find((x) => !x.hidden);
     if (open) closeSheet(open.id);
   });
-  $("ssFav").onclick = () => state.activeStop && toggleStop(state.activeStop);
   $("ssMap").onclick = () => {
     const s = state.activeStop; closeSheet("stopSheet"); setTab("map");
     if (validPosition(s) && ensureMap()) {
@@ -781,11 +812,6 @@ function setupSheets() {
     }
   };
   $("ssRefresh").onclick = () => state.activeStop && showArrivals(state.activeStop);
-}
-function syncStopSheet() {
-  const s = state.activeStop, on = s && isFavStop(s.code);
-  $("ssFav").textContent = on ? "★ Saved" : "☆ Save";
-  $("ssFav").classList.toggle("on", !!on);
 }
 function setupShell() {
   document.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
@@ -1387,6 +1413,21 @@ function useHere() {
   }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
 }
 // OneMap sometimes returns multiple postal addresses for a single routing pin.
+// OneMap sends names in capitals. Keep short codes (MRT, 201A, CC9) and calm the rest down
+const KEEP_CAPS = /^(MRT|LRT|HDB|KK|IMM|ION|NUS|NTU|SMU|SIT|SUTD|SUSS|NIE|ITE|NUH|SGH|KKH|JTC|AMK|UOB|OCBC|DBS|CPF|IKEA|SAFRA|NTUC|YMCA|II|III|IV|HQ|[A-Z]{0,3}\d+[A-Z]?|[A-Z])$/;
+function niceName(s) {
+  if (!s || s !== s.toUpperCase() || !/[A-Z]{3}/.test(s)) return s;
+  return s.replace(/[A-Z0-9]+(?:['’][A-Z]+)?/g, (w, at) => KEEP_CAPS.test(w) ? w : at && /^(OF|AT|THE|AND|BY)$/.test(w) ? w.toLowerCase() : w[0] + w.slice(1).toLowerCase());
+}
+function nicePlace(p) {
+  const address = (p.address || "").replace(` ${p.name} SINGAPORE `, " · ").replace(/ SINGAPORE (\d{6})$/, " · $1");
+  return { ...p, name: niceName(p.name), address: niceName(address === p.name ? "" : address) };
+}
+// "Bishan stn" means the MRT station, but OneMap only knows a fire station by that name
+function stationQuery(q) {
+  const known = /\b(mrt|lrt|bus|fire|police|power|petrol)\b/i.test(q);
+  return q.replace(/\b(stn|station)\b/i, known ? "station" : "MRT station");
+}
 function destinationOptions(results, query) {
   const options = [];
   const normalize = value => value.trim().replace(/\s+/g, " ").toUpperCase();
@@ -1403,7 +1444,8 @@ function destinationOptions(results, query) {
     if (index < 0) options.push(place);
     else if (priority(place) > priority(options[index])) options[index] = place;
   }
-  return options;
+  const station = (p) => [" MRT STATION", " LRT STATION"].some((x) => normalize(p.name || "").startsWith(term + x));
+  return [...options.filter(station), ...options.filter((p) => !station(p))];
 }
 function autocomplete(input, key) {
   let timer, box, seq = 0;
@@ -1432,7 +1474,7 @@ function autocomplete(input, key) {
     close();
     if (q.length < 2) return;
     timer = setTimeout(async () => {
-      const { results } = await api(`/api/search?q=${encodeURIComponent(q)}`).catch(() => ({ results: [] }));
+      const { results } = await api(`/api/search?q=${encodeURIComponent(stationQuery(q))}`).catch(() => ({ results: [] }));
       if (mine !== seq) return; // a newer search is in flight
       close();
       if (!results.length && key !== "from") return;
@@ -1440,11 +1482,10 @@ function autocomplete(input, key) {
       box.className = "suggest";
       box.setAttribute("role", "listbox");
       if (key === "from") box.appendChild(hereOpt());
-      destinationOptions(results, q).forEach((r) => {
+      destinationOptions(results, q).map(nicePlace).forEach((r) => {
         const b = document.createElement("button");
         b.setAttribute("role", "option");
-        const address = (r.address || "").replace(" " + r.name + " SINGAPORE ", " · ");
-        b.innerHTML = `${esc(r.name)}<small>${esc(address)}</small>`;
+        b.innerHTML = `${esc(r.name)}<small>${esc(r.address)}</small>`;
         b.onclick = () => { input.value = r.name; state[key] = r; close(); if (key === "to") syncStarTo(); };
         box.appendChild(b);
       });
@@ -1472,12 +1513,15 @@ function setOnly(o) {
   state.only = o;
   document.querySelectorAll("[data-only]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.only === o)));
   moveThumb(document.querySelector("[data-only]").parentElement);
-  if (state.lastRoutes) planTrip(); // re-plan straight away if routes are already showing
+  if (state.lastRoutes || planning) planTrip(); // re-plan straight away if routes are already showing
 }
 
-let planRequest = 0;
+let planRequest = 0, planning = false, comparison, sortOverride;
 async function planTrip() {
+  clearUpgrade();
   const request = ++planRequest;
+  planning = false;
+  $("routeOptions").hidden = true;
   setSec("plan", true);
   const from = state.from || (!$("from").value.trim() && state.here);
   const out = $("routes");
@@ -1487,6 +1531,7 @@ async function planTrip() {
   if (!from) return (out.innerHTML = `<p class="err">Pick a starting point, or allow location.</p>`);
   if (!state.to) return (out.innerHTML = `<p class="err">Pick a destination from the suggestions.</p>`);
   if (state.when !== "now" && !$("time").value) return (out.innerHTML = `<p class="err">Choose a time.</p>`);
+  planning = true;
   out.innerHTML = skeleton(3, "Finding routes");
 
   // Rain mode: check the forecast at the start point if we haven't yet
@@ -1494,21 +1539,24 @@ async function planTrip() {
 
   try {
     if (request !== planRequest) return;
-    const d = await fetchRoutes(from, dest, state.when, state.when !== "now" ? $("time").value : null, state.only);
+    const d = await fetchRoutes(from, dest, state.when, state.when !== "now" ? $("time").value : null, state.only, true);
     if (request !== planRequest) return;
     $("bufferChoices").hidden = !d.its.length;
     if (d.its.length) offerJourney(from, dest);
-    state.lastRoutes = { origin:from, destination:dest, its: d.its, when: state.when, target: d.target, fallback: d.fallback, stale: d._stale };
+    state.lastRoutes = { origin:from, destination:dest, ...d, when: state.when, stale: d._stale };
     renderRoutes();
     enterAnim(out);
+    if (d.check) watchUpgrade(state.lastRoutes, request);
   } catch (e) {
     if (request !== planRequest) return;
     out.innerHTML = `<p class="err">Couldn't get routes (${esc(e.message)}).</p>`;
+  } finally {
+    if (request === planRequest) planning = false;
   }
 }
 
 // Shared by the planner and the commute card. Applies rain, accessibility and fewer-transfer preferences.
-async function fetchRoutes(from, to, when = "now", time = null, only = "any") {
+async function fetchRoutes(from, to, when = "now", time = null, only = "any", manual = false) {
   const raining = !!state.rain?.raining;
   const lessWalk = raining || prefs.access;
   const qs = new URLSearchParams({
@@ -1518,19 +1566,28 @@ async function fetchRoutes(from, to, when = "now", time = null, only = "any") {
   if (time) qs.set("time", time);
   if (state.avoid.length) qs.set("avoid", state.avoid.join(","));
   if (prefs.fewer) qs.set("pref", "fewer");
+  if (manual) qs.set("compare", "1");
+  const key = qs.toString();
+  const reuse = manual && comparison?.key === key && Date.now()-comparison.at < 45000 && navigator.onLine;
   if (only === "bus" || only === "mrt") qs.set("only", only);
-  const d = await api(`/api/route?${qs}`);
-  let its = [...(d.itineraries || [])];
-  its.sort((a, b) => (a.affected - b.affected) ||
-    (prefs.fewer ? a.transfers - b.transfers : 0) ||
-    (lessWalk ? a.walkMetres - b.walkMetres : 0) ||
-    (a.minutes - b.minutes));
-  return { its, target: d.target, fallback: d.fallback, _stale: d._stale };
+  if (manual && only!=="bus" && typeof ReadableStream!=="undefined" && typeof TextDecoder!=="undefined")
+    qs.set("progress","1");
+  const searchedAt = reuse ? comparison.at : Date.now();
+  const d = reuse ? comparison.data : await api(`/api/route?${qs}`);
+  if (manual && !reuse && only==="any" && !d.partial && !d._stale)
+    comparison = { key, data:d, at:searchedAt };
+  const pool = d.itineraries || [];
+  for (const l of pool.flatMap((it) => it.legs)) { l.from = niceName(l.from); l.to = niceName(l.to); }
+  const order = (manual && sortOverride) || (prefs.fewer ? "changes" : lessWalk ? "walk" : "time");
+  const its = routePlanner.ranked(pool,only,when,d.deadline,order);
+  const reference = when==="now" ? (d._stale || searchedAt) : when==="depart" ? d.requestedAt : null;
+  return { its, pool, order, reference, check:pendingRail.get(d), deadline:d.deadline, partial:d.partial, target:d.target, fallback:d.fallback, _stale:d._stale };
 }
 
 // Big interchanges where changing lines means a long walk; add a few minutes' buffer.
 const BIG_XFER = /dhoby ghaut|jurong east|outram park|paya lebar|serangoon|bishan|buona vista|botanic gardens|tampines|newton|little india|bayfront|marina bay|promenade|macpherson|chinatown|city hall|raffles place|bugis|woodlands|expo|caldecott|stevens|harbourfront|bukit panjang|sengkang|punggol|tanah merah/i;
 function transferWarnings(it) {
+  if (it.interchangeWalkIncluded) return [];
   const rides = it.legs.filter((l) => l.mode !== "WALK");
   const out = [];
   for (let i = 0; i < rides.length - 1; i++) {
@@ -1541,20 +1598,86 @@ function transferWarnings(it) {
   return [...new Set(out)];
 }
 
-function renderRoutes() {
+const loggedOptions = new WeakMap();
+function journeyParts(it, total) {
+  const {walk,ride} = routePlanner.breakdown(it);
+  const wait = total-walk-ride;
+  const parts = [["Walk",walk],["Ride",ride],["Wait",wait]].filter(([,n]) => n>0);
+  const bars = parts.map(([name,n]) => `<i class="part-${name.toLowerCase()}" style="flex:${n}"></i>`).join("");
+  const labels = parts.map(([name,n]) => `<span class="part-${name.toLowerCase()}"><b>${name}</b> ${n} min</span>`).join("");
+  return `<div class="journey-bar" aria-hidden="true">${bars}</div><div class="journey-parts">${labels}</div>`;
+}
+
+function clearUpgrade() {
+  $("routeUpgrade").hidden = true;
+  $("viewUpgrade").onclick = null;
+}
+
+async function watchUpgrade(plan, request) {
+  const extra = await plan.check;
+  const valid = () => request===planRequest && state.lastRoutes===plan;
+  if (!valid() || !extra || plan.pool.includes(extra)) return;
+  const offer = routePlanner.improvement(plan,state.only,extra);
+  // Keep the new choice available on a later explicit sort, even if it
+  // doesn't beat the current favourite. Never replace the visible list here.
+  plan.pool = [...plan.pool,extra];
+  if (!offer) return;
+  if (!plan.its.length) {
+    plan.its = offer.next;
+    $("bufferChoices").hidden = false;
+    offerJourney(plan.origin,plan.destination);
+    renderRoutes();
+    return;
+  }
+  const view=$("viewUpgrade");
+  view.querySelector("strong").textContent=offer.label;
+  $("routeUpgrade").hidden=false;
+  view.onclick=()=>{
+    if (!valid()) return clearUpgrade();
+    plan.its=offer.next;
+    renderRoutes(true);
+    const first=$("routes").querySelector(".card.route");
+    first?.focus({preventScroll:true});
+    first?.scrollIntoView({block:"start"});
+  };
+}
+
+function renderRoutes(expandFirst=false) {
+  clearUpgrade();
   const out = $("routes");
-  const { its, when, target, fallback, stale } = state.lastRoutes || {};
+  const { its, when, target, fallback, stale, partial, order, deadline } = state.lastRoutes || {};
+  $("routeOptions").hidden = !its?.length;
+  $("routeOrder").hidden = !(its?.length > 1);
+  $("routeSort").options[0].textContent = when==="arrive" ? "Latest departure" : "Earliest arrival";
+  $("routeSort").value = order || "time";
   if (!its?.length && state.only === "mrt") {
-    out.innerHTML = `<p class="muted">No MRT-only route found for this time and walking distance. Try a different time or choose Bus + MRT.</p>`;
+    out.innerHTML = `<p class="muted">No MRT-only route found for this time and walking distance. Try a different time or choose All.</p>`;
     return;
   }
   if (!its?.length) return (out.innerHTML =
     `<p class="muted">No routes at this time. Buses and MRT may have stopped for the night. Try "Leave at" a later time, or a nearby landmark.</p>`);
   out.innerHTML = stale ? `<p class="stale">Offline. these are the routes saved at ${sgTime(stale)}.</p>` : "";
+  if (partial) out.innerHTML += `<p class="stale">Some routes could not be checked. Try again shortly.</p>`;
   if (fallback === "bus") out.innerHTML += `<p class="stale">🌙 No bus + MRT route right now (the MRT may have closed). Showing bus-only routes.</p>`;
-  if (its.length > 1) out.innerHTML += `<p class="swipe-hint">‹ Swipe a route sideways to switch options ›</p>`;
+  const labels = routePlanner.badges(its,when,deadline,order);
+  const more = document.createElement("button");
+  more.className = "btn ghost";
+  more.textContent = "Show more routes";
+  const reveal = () => {
+    out.querySelectorAll(".card.route[hidden]").forEach(c=>{ c.hidden=false; });
+    more.remove();
+  };
+  more.onclick = () => {
+    const next = out.querySelector(".card.route[hidden]");
+    reveal();
+    next?.focus({preventScroll:true});
+  };
   its.forEach((it, idx) => {
-    const pills = it.legs.map((l) => {
+    const total = routePlanner.elapsed(it,state.lastRoutes.reference);
+    const walk = routePlanner.breakdown(it).walk;
+    const label = it.affected ? "uses disrupted line" : labels.get(it) || "";
+    const rides = it.legs.filter(l=>l.mode!=="WALK");
+    const pills = (rides.length ? rides : it.legs).map((l) => {
       if (l.mode === "WALK") return `<span class="pill walk" aria-label="Walk ${l.minutes} minutes">🚶 ${l.minutes}m</span>`;
       const bg = l.mode === "BUS" ? "var(--bus)" : `var(${lineVar(l.route)})`;
       return `<span class="pill" style="background:${bg}" aria-label="${l.mode === "BUS" ? "Bus" : "Train"} ${esc(l.route)}">${l.mode === "BUS" ? "🚌 " : ""}${esc(l.route)}</span>`;
@@ -1584,44 +1707,53 @@ function renderRoutes() {
       if (when === "arrive" && target) {
         const endSg = new Date(it.end + 8 * 3600e3);
         const endMin = endSg.getUTCHours() * 60 + endSg.getUTCMinutes();
-        if (endMin > target.h * 60 + target.m && endMin - (target.h * 60 + target.m) < 12 * 60) late = ` <span class="late">· arrives late</span>`;
+        if (deadline ? it.end > deadline : endMin > target.h * 60 + target.m && endMin - (target.h * 60 + target.m) < 12 * 60) late = ` <span class="late">· arrives late</span>`;
       }
       timesLine = `<div class="times-line">${when === "now" ? "" : "Leave "}${sgTime(it.start)} → arrive ${sgTime(it.end)}${late}</div>`;
     }
 
     const xfers = transferWarnings(it);
-    const tags = [
-      it.affected && `<span class="tag warn">uses disrupted line</span>`,
-      idx === 0 && !it.affected && (state.rain?.raining || prefs.access) && `<span class="tag l">least walking</span>`,
-      idx === 0 && !it.affected && prefs.fewer && it.transfers === 0 && `<span class="tag l">direct</span>`,
-    ].filter(Boolean).join("");
     const xferNote = xfers.length
       ? `<div class="times-line xfer">⏱ Long transfer walk at ${esc(xfers.join(", "))}. Allow 3–5 extra minutes.</div>` : "";
 
     const nudge = `<div class="connect" data-check="${idx}"></div>`;
     const card = document.createElement("div");
     card.className = `card route${idx === 0 ? " selected" : ""}${it.affected ? " affected" : ""}`;
+    card.hidden = idx>=3;
     card.tabIndex = 0;
-    card.setAttribute("aria-label", `Option ${idx + 1}, ${it.minutes} minutes`);
+    card.setAttribute("aria-label", `Option ${idx + 1}, ${total} minutes`);
     card.innerHTML = `
-      <div class="it-head"><b>${it.minutes} min${tags}</b>
-        <span class="meta">${it.fare ? `<span>$${it.fare.toFixed(2)}</span>` : ""}<span>${it.transfers ? `${it.transfers} transfer${it.transfers > 1 ? "s" : ""}` : "No transfers"}</span><span>${it.walkMetres} m walk</span></span></div>
+      <div class="route-label${it.affected ? " problem" : ""}">${label}</div>
+      <div class="it-head"><div><b>${total} min</b>${total > it.minutes ? '<small class="incl-wait">Includes wait</small>' : ""}</div>
+        <span class="meta"><span>${it.transfers ? `${it.transfers} transfer${it.transfers > 1 ? "s" : ""}` : "No transfers"}</span><span>Walk ${walk} min</span></span></div>
       ${timesLine}
-      <div class="jam" data-jam></div>
       <div class="legs">${pills}</div>
+      <div class="live-note"></div>
+      <div class="jam" data-jam></div>
+      <button class="toggle-steps" aria-controls="route-body-${idx}" aria-expanded="false">Show steps</button>
+      <div class="route-body" id="route-body-${idx}">
+      ${journeyParts(it,total)}
+      <div class="times-line">${it.fare ? `$${it.fare.toFixed(2)} · ` : ""}${it.walkMetres} m walk</div>
       ${nudge}
       <ol class="rail" aria-label="Step by step">${steps}</ol>
       ${xferNote}
       <button class="btn small take" data-take>I'm taking this route</button>
-      <button class="btn ride-go" data-ride hidden>▶ Start ride mode</button>`;
-    let logged = null;
+      <button class="btn ride-go" data-ride hidden>▶ Start ride mode</button></div>`;
+    let logged = loggedOptions.get(it);
     const rideBtn = card.querySelector("[data-ride]");
+    if (logged) {
+      const take = card.querySelector("[data-take]");
+      take.classList.add("done");
+      take.textContent = "✓ Added to your trips · tap to undo";
+      rideBtn.hidden = false;
+    }
     card.querySelector("[data-take]").onclick = (e) => {
       e.stopPropagation();
       const b = e.currentTarget;
       if (logged) {
         unlogTrip(logged);
         smartCommute.undo(logged.t);
+        loggedOptions.delete(it);
         logged = null;
         b.classList.remove("done");
         b.textContent = "I'm taking this route";
@@ -1629,6 +1761,7 @@ function renderRoutes() {
         return;
       }
       logged = logTrip(it);
+      loggedOptions.set(it,logged);
       smartCommute.record(it,logged.t);
       b.classList.add("done");
       b.textContent = "✓ Added to your trips · tap to undo";
@@ -1648,17 +1781,31 @@ function renderRoutes() {
     }));
 
     card.querySelectorAll("[data-fc]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); toggleForecast(b); }));
+    const expand = (node,open) => {
+      node.classList.toggle("expanded",open);
+      const button = node.querySelector(".toggle-steps");
+      button.setAttribute("aria-expanded",String(open));
+      button.textContent = open ? "Hide steps" : "Show steps";
+    };
+    if (idx===0 && expandFirst) expand(card,true);
     const select = () => {
-      out.querySelectorAll(".card.route").forEach((c) => c.classList.remove("selected"));
+      if (card.hidden) reveal();
+      const open = !card.classList.contains("expanded");
+      out.querySelectorAll(".card.route.selected").forEach(c => {
+        expand(c,false);
+        c.classList.remove("selected");
+      });
       card.classList.add("selected");
+      expand(card,open);
       smartCommute.check();
       mapShowRoute(it);
       refreshNudges();
     };
-    card.onclick = select;
-    card.onkeydown = (e) => { if (e.target === card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); select(); } };
+    card.onclick = e => { if (!e.target.closest(".route-body,.jam")) select(); };
+    card.onkeydown = e => { if (e.target === card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); select(); } };
     out.appendChild(card);
   });
+  if (its.length>3) out.appendChild(more);
   smartCommute.check();
   mapShowRoute(its[0]);
   refreshNudges();
@@ -1706,11 +1853,13 @@ async function refreshNudges() {
       ? `<div class="outcome"><b>Estimated arrival ~${sgTime(arrival)}</b><small>Based on these departures and planned travel times.</small></div>`
       : '<div class="outcome">Connection uncertain. Check another route.</div>';
     el.innerHTML = checks.map(c=>connectionCopy(c,live)).join("") + outcome;
-    const line = el.closest(".route").querySelector(".times-line:not(.xfer)");
-    if (line && live && !line.dataset.marked) {
-      line.prepend("Timetable · ");
-      line.dataset.marked = "yes";
-    }
+    const card = el.closest(".route");
+    const it = plan.its[Number(el.dataset.check)];
+    const changed = arrival && it.end && Math.abs(arrival-it.end)>=60000;
+    const uncertain = live && checks.length && !arrival;
+    card.querySelector(".live-note").textContent = uncertain ? "Connection uncertain. Check another route."
+      : live && changed ? `Estimated arrival ~${sgTime(arrival)}` : "";
+    if (!it.affected) card.querySelector(".route-label").hidden = !!(uncertain || (live && changed));
   }
   if (commute && commute.isConnected) {
     const {nudge,svc,walk} = commute.dataset;
@@ -1929,7 +2078,8 @@ function setupSettings() {
   const bind = (id, key) => ($(id).onchange = (e) => {
     prefs[key] = e.target.checked; savePrefs(); applyPrefs();
     if (key !== "big" && key !== "haptic") {
-      if (state.lastRoutes) planTrip();
+      sortOverride = null;
+      if (state.lastRoutes || planning) planTrip();
       commuteAt = 0; renderCommute(true);
       if (state.activeStop) showArrivals(state.activeStop);
     }
@@ -1999,8 +2149,6 @@ async function findNearby(lat, lng) {
 async function showArrivals(stop, dock = false) {
   state.activeStop = stop;
   if (dock) openSheet("stopSheet");
-  syncStopSheet();
-  document.querySelectorAll(".stop-list .card").forEach((c) => c.classList.toggle("active", c.dataset.code === stop.code));
   const box = $("arrivals");
   const first = !box.firstChild || box.dataset.code !== stop.code;
   if (first) box.innerHTML = skeleton(1, `Loading ${stop.name}`);
@@ -2021,13 +2169,21 @@ async function showArrivals(stop, dock = false) {
   }
 }
 
-async function loadNearbyTimes() {
-  const list = $("nearby");
-  if (list.closest(".view").hidden) return;
-  await Promise.all([...list.querySelectorAll(".card:not([hidden]) [data-times]")].map(async (box) => {
+// Stop cards with their next buses, on Nearby and Favourites
+const farText = (m) => m == null ? "" : m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1)} km`;
+function fillStopRows(el, stops, shown = stops.length) {
+  el.innerHTML = stops.map((s, i) =>
+    `<div class="card" role="button" tabindex="0" data-code="${esc(s.code)}"${i >= shown ? " hidden" : ""}><span><b>${esc(s.label || s.name)}</b><br><small><span class="code">${esc(s.code)}</span>${esc(s.label ? s.name : s.road)}</small></span><span><span class="dist">${farText(s.metres)}</span><span class="chev" aria-hidden="true">›</span></span><span class="n-times" data-times="${esc(s.code)}">…</span></div>`).join("");
+  el.querySelectorAll(".card").forEach((c, i) => {
+    c.onclick = () => showArrivals(stops[i], true);
+    c.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showArrivals(stops[i], true); } };
+  });
+}
+async function loadRowTimes() {
+  await Promise.all([...document.querySelectorAll(".view:not([hidden]) .stop-list:not([hidden]) .card:not([hidden]) [data-times]")].map(async (box) => {
     try {
       const { services, _stale } = await api(`/api/arrivals?stop=${box.dataset.times}`);
-      box.innerHTML = upcoming(services).slice(0, 5).map((x) => `<span><b>${esc(x.service)}</b> ${fmtMins(x.first)}</span>`).join("") || "No services right now.";
+      box.innerHTML = upcoming(services).slice(0, 4).map((x) => `<span><b>${esc(x.service)}</b> ${fmtMins(x.first)}</span>`).join("") || "No services right now.";
       if (_stale) box.insertAdjacentHTML("beforeend", `<span>Offline · ${sgTime(_stale)}</span>`);
     } catch { box.textContent = "Couldn't load times"; }
   }));
@@ -2060,15 +2216,10 @@ async function locate() {
         const hidden = el.querySelectorAll(".card[hidden]");
         if (hidden.length) { hidden.forEach((c) => (c.hidden = false)); moreBtn.textContent = "Show fewer stops"; }
         else { el.querySelectorAll(".card").forEach((c, i) => (c.hidden = i >= NEARBY_SHOWN)); moreBtn.textContent = `Show ${stops.length - NEARBY_SHOWN} more stops`; }
-        loadNearbyTimes();
+        loadRowTimes();
       };
-      loadNearbyTimes();
+      loadRowTimes();
       setSecCount("nearby", `${stops.length} stops`);
-      el.querySelectorAll(".card").forEach((c) => {
-        const open = () => showArrivals(stops[c.dataset.i], true);
-        c.onclick = open;
-        c.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
-      });
       $("mapEmpty").hidden = true;
       mapShowStops(stops);
       showArrivals(stops[0]);
@@ -2089,7 +2240,7 @@ async function locate() {
 function refreshAll() {
   if (document.hidden) return;
   refreshHome();
-  loadNearbyTimes();
+  loadRowTimes();
   if (!(Date.now() - state.railChecked < 120000)) loadAlerts(); // "Trains normal" must not go stale
   if (state.activeStop) showArrivals(state.activeStop);
   refreshNudges();       // planner + commute card
@@ -2223,12 +2374,18 @@ function pop(el) {
   if (!el) return;
   el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop");
 }
-function toast(text) {
+function toast(text, undo) {
   document.querySelector(".toast")?.remove();
   const t = document.createElement("div");
   t.className = "toast"; t.setAttribute("role", "status"); t.textContent = text;
+  if (undo) {
+    t.classList.add("has-undo");
+    const b = document.createElement("button");
+    b.textContent = "Undo"; b.onclick = () => { t.remove(); undo(); };
+    t.append(b);
+  }
   document.body.appendChild(t);
-  setTimeout(() => t.remove(), 2300);
+  setTimeout(() => t.remove(), undo ? 8000 : 2300);
 }
 function moveThumb(seg) {
   const thumb = seg.querySelector(".thumb"), on = seg.querySelector('[aria-pressed="true"]');
@@ -2287,11 +2444,11 @@ function updateDepartureHints() {
 function renderJourneys() {
   const saved = favs.journeys || [];
   $("journeyList").innerHTML = saved.map((j,i) =>
-    `<div class="journey"><button data-trip="${i}"><b>${esc(j.to.name)}</b><small>From ${esc(j.from?.name || "current location")} · ${j.only === "bus" ? "Bus only" : j.only === "mrt" ? "MRT only" : "Bus + MRT"}</small></button>
+    `<div class="journey"><button data-trip="${i}"><b>${esc(j.to.name)}</b><small>From ${esc(j.from?.name || "current location")} · ${j.only === "bus" ? "Bus" : j.only === "mrt" ? "Train" : "All"}</small></button>
       <button data-remove="${i}" aria-label="Remove trip to ${esc(j.to.name)}">×</button></div>`).join("");
   $("journeyEmpty").hidden = !!saved.length;
   $("quickTrips").innerHTML = saved.map((j,i) =>
-    `<button class="chip" data-trip="${i}" title="From ${esc(j.from?.name || "current location")}">★ ${esc(j.to.name)} <small>${j.only === "bus" ? "Bus" : j.only === "mrt" ? "MRT" : "Mixed"}</small></button>`).join("");
+    `<button class="chip" data-trip="${i}" title="From ${esc(j.from?.name || "current location")}">★ ${esc(j.to.name)} <small>${j.only === "bus" ? "Bus" : j.only === "mrt" ? "Train" : "All"}</small></button>`).join("");
   $("quickTrips").hidden = !saved.length;
 }
 
@@ -2333,20 +2490,27 @@ function setupCommuterTools() {
   });
   const invalidate = () => {
     planRequest++;
+    clearUpgrade();
+    planning = false;
+    sortOverride = null;
+    $("routeOptions").hidden = true;
     state.lastRoutes = null;
     $("saveJourney").hidden = $("bufferChoices").hidden = true;
     $("routes").replaceChildren();
   };
-  for (const id of ["from","to"]) $(id).addEventListener("input",invalidate);
+  for (const id of ["from","to","time"]) $(id).addEventListener("input",invalidate);
+  document.querySelectorAll("[data-when]").forEach(btn=>btn.addEventListener("click",()=>{
+    if (state.when!==btn.dataset.when) invalidate();
+    setWhen(btn.dataset.when);
+  }));
+  $("hideUpgrade").onclick=clearUpgrade;
   for (const id of ["swap","useHere"]) $(id).addEventListener("click",invalidate);
   for (const id of ["quickTrips","journeyList"]) $(id).onclick = e => {
     const btn = e.target.closest("button");
     if (!btn) return;
     if (btn.hasAttribute("data-remove")) {
-      favs.journeys.splice(+btn.dataset.remove,1);
       $("saveJourney").hidden = true;
-      saveFavs();
-      return;
+      return removeSaved("Journey removed", () => favs.journeys.splice(+btn.dataset.remove,1));
     }
     const j = favs.journeys[+btn.dataset.trip];
     planTo(j.from, j.to, j.only);
@@ -2416,9 +2580,9 @@ function setupSearch() {
     const places = !picking() && query.length > 2 && !/^\d{1,5}[a-z]?$/.test(query);
     show(groups, places ? "Searching places…" : stops.length ? "No match. Try a road name or stop code." : "Stop list unavailable. Try again when online.");
     if (places) timer = setTimeout(async () => {
-      const found = await api(`/api/search?q=${encodeURIComponent(query)}`).catch(() => null);
+      const found = await api(`/api/search?q=${encodeURIComponent(stationQuery(query))}`).catch(() => null);
       if (request !== seq) return;
-      show([...groups, ["Places", destinationOptions(found?.results || [], query).slice(0, 6).map(placeItem)]],
+      show([...groups, ["Places", destinationOptions(found?.results || [], query).slice(0, 6).map(nicePlace).map(placeItem)]],
         found ? "No match. Check the spelling, or try a postal code." : "Couldn't search places. Try again when online.");
     }, 250);
   }
@@ -2450,14 +2614,20 @@ function setupSearch() {
     const btn = e.target.closest("button");
     if (btn) { input.value = btn.textContent; openSheet("searchSheet"); }
   };
-  $("nearSearch").onclick = () => openSheet("searchSheet");
+  $("favEditBtn").onclick = () => { favEditing = !favEditing; renderFavEdit(); loadRowTimes(); };
 }
 
 // ================= boot =================
 function boot() {
   autocomplete($("from"), "from");
   autocomplete($("to"), "to");
-  document.querySelectorAll("[data-when]").forEach((b) => (b.onclick = () => setWhen(b.dataset.when)));
+  $("routeSort").onchange = () => {
+    const p = state.lastRoutes;
+    if (!p?.pool || planning) return;
+    p.order = sortOverride = $("routeSort").value;
+    p.its = routePlanner.ranked(p.pool,state.only,p.when,p.deadline,p.order);
+    renderRoutes();
+  };
   document.querySelectorAll("[data-only]").forEach((b) => (b.onclick = () => setOnly(b.dataset.only)));
   $("swap").onclick = () => {
     // an empty From means "current location", so carry that across when swapping

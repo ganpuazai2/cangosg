@@ -23,7 +23,6 @@ function departureFocus({ data, service, walk, margin, now, target, online, unre
 
 let focusSession = null;
 const focusView = $("focusView");
-$("focusStop").onclick = () => { if (state.activeStop) openFocus(state.activeStop); };
 $("focusClose").onclick = () => focusView.close();
 
 function openFocus(stop, service) {

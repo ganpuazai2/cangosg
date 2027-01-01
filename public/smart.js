@@ -89,7 +89,7 @@ const smartCommute=(()=>{
       state.lastRoutes=null;
       setOnly(mode);
       const ordered=[alt,...data.its.filter(it=>it!==alt)];
-      state.lastRoutes={...plan,its:ordered,fallback:data.fallback};
+      state.lastRoutes={...plan,...data,its:ordered,fallback:data.fallback};
       offerJourney(plan.origin,plan.destination);
       renderRoutes();
       $("routes").scrollIntoView({block:"nearest"});
@@ -116,7 +116,7 @@ const smartCommute=(()=>{
     if(hasBus(its[selected]) && state.only!=="mrt")
       action(box,t("Check MRT only","查询纯地铁路线","Semak MRT sahaja","MRT மட்டும் தேடு"),()=>setOnly("mrt"));
     if(state.only!=="bus")action(box,t("Check bus only","查询纯巴士路线","Semak bas sahaja","பஸ் மட்டும் தேடு"),()=>setOnly("bus"));
-    if(state.only!=="any")action(box,t("Compare bus + MRT","比较巴士和地铁","Banding bas + MRT","பஸ் + MRT ஒப்பிடு"),()=>setOnly("any"));
+    if(state.only!=="any")action(box,t("Compare all","比较全部","Banding semua","அனைத்தையும் ஒப்பிடு"),()=>setOnly("any"));
     cards[selected].querySelector(".jam").append(box);
     if(other===-1)compareMode(box,hasBus(its[selected])?"mrt":"bus");
   }

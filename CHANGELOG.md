@@ -15,8 +15,23 @@ Plain-language record of every change to the app, newest first.
 - **One search** finds bus stops, bus numbers and places. A bus number shows where it stops near you, with times.
 - **Where each bus is heading** ("to Tampines Int") in bus search, the stop sheet, the map and the alert sheet.
 - **Every stop has its own link** (`/?stop=76139`) to bookmark or share.
-- Nearby shows the next five buses under each stop.
+- Nearby shows the next four buses under each stop.
 - Far stops show the distance instead of a walking time, and the stop sheet says why some times are crossed out.
+
+### Trip planner
+- **Compares bus, train and mixed routes together**, with All, Bus and Train buttons. The first answers show straight away and you get a message if a better one turns up.
+- Sort by earliest arrival, fewer transfers or less walking, and choose how much spare time you want at each stop.
+- "Show steps" opens a route with its walk, ride and wait times. See [how routes are worked out](docs/hybrid-routing.md).
+- Routes sit higher on the screen, under a smaller map.
+
+### Tidier screens
+- **Favourites show live times** for each saved stop. Tap Edit to reorder, rename or remove.
+- Removing a stop, place or journey now offers Undo.
+- The stop sheet and the alert sheet have fewer, clearer buttons. Focus mode is in the alert sheet (hold a bus).
+- Searching "Bishan stn" or "Bishan" puts the MRT station first. Place names are no longer in capitals.
+- The commute card matches the rest of Home, and the train line labels are easier to read.
+- Fixed departure alerts sometimes not loading in Chinese, Malay and Tamil.
+- Messages such as "Saved to favourites" now show above an open sheet.
 
 ## 2026-12-14
 

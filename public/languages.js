@@ -99,6 +99,27 @@ Place, MRT or postal code|地点、地铁站或邮编|Tempat, MRT atau poskod|�
 Now|现在|Kini|இப்போது
 Leave at|出发时间|Bertolak|புறப்படும் நேரம்
 Arrive by|到达时间|Tiba pada|சேரும் நேரம்
+All|全部|Semua|அனைத்தும்
+Train|地铁|MRT|MRT
+Route options|路线选项|Pilihan laluan|வழி விருப்பங்கள்
+Includes wait|含等候时间|Termasuk menunggu|காத்திருப்பு உட்பட
+Connection uncertain. Check another route.|可能赶不上，请查看其他路线。|Sambungan tidak pasti. Semak laluan lain.|இணைப்பு உறுதியில்லை. வேறு வழியைப் பார்க்கவும்.
+View route|查看路线|Lihat laluan|வழியைக் காண்க
+New route available|有新路线|Laluan baharu tersedia|புதிய வழி உள்ளது
+Show more routes|查看更多路线|Lihat lebih banyak laluan|மேலும் வழிகளைக் காட்டு
+Show steps|查看路线|Lihat langkah|படிகளைக் காட்டு
+Hide steps|收起路线|Sembunyikan langkah|படிகளை மறை
+Fewest transfers|最少换乘|Pertukaran paling sedikit|மிகக் குறைந்த மாற்றங்கள்
+Least walking|步行最少|Paling kurang berjalan|குறைந்த நடை
+Direct|直达|Terus|நேரடி
+Sort by|排序|Susun mengikut|வரிசை
+Earliest arrival|最早到达|Tiba paling awal|முதலில் சேரும்
+Latest departure|最晚出发|Bertolak paling lewat|கடைசியாகப் புறப்படும்
+Less walking|少步行|Kurang berjalan|குறைந்த நடை
+Walk|步行|Jalan|நடை
+Ride|乘车|Naik|பயணம்
+Wait|等候|Tunggu|காத்திருப்பு
+Some routes could not be checked. Try again shortly.|部分路线暂时无法查询，请稍后再试。|Sesetengah laluan tidak dapat disemak. Cuba sebentar lagi.|சில வழிகளைச் சரிபார்க்க முடியவில்லை. பிறகு முயலவும்.
 Bus + MRT|巴士 + 地铁|Bas + MRT|பஸ் + MRT
 Bus only|仅巴士|Bas sahaja|பஸ் மட்டும்
 MRT only|仅地铁|MRT sahaja|MRT மட்டும்
@@ -113,7 +134,7 @@ Compare connections after walking. Trip totals use the original timetable.|计�
 Find routes|查找路线|Cari laluan|வழிகளைத் தேடு
 Pick a starting point, or allow location.|请选择起点或允许定位。|Pilih tempat mula atau benarkan lokasi.|தொடக்க இடத்தைத் தேர்வு செய்யவும் அல்லது இருப்பிட அனுமதி வழங்கவும்.
 Pick a destination from the suggestions.|请从建议中选择目的地。|Pilih destinasi daripada cadangan.|பரிந்துரைகளிலிருந்து இலக்கைத் தேர்ந்தெடுக்கவும்.
-No MRT-only route found for this time and walking distance. Try a different time or choose Bus + MRT.|此时间和步行距离内没有纯地铁路线。请换个时间或选择巴士 + 地铁。|Tiada laluan MRT sahaja untuk waktu dan jarak berjalan ini. Cuba masa lain atau pilih Bas + MRT.|இந்த நேரத்திற்கும் நடை தூரத்திற்கும் MRT வழி இல்லை. வேறு நேரம் அல்லது பஸ் + MRT தேர்வு செய்யவும்.
+No MRT-only route found for this time and walking distance. Try a different time or choose All.|此时间和步行距离内没有纯地铁路线。请换个时间或选择全部。|Tiada laluan MRT sahaja untuk waktu dan jarak berjalan ini. Cuba masa lain atau pilih Semua.|இந்த நேரத்திற்கும் நடை தூரத்திற்கும் MRT வழி இல்லை. வேறு நேரம் அல்லது அனைத்தும் தேர்வு செய்யவும்.
 No routes at this time. Buses and MRT may have stopped for the night. Try "Leave at" a later time, or a nearby landmark.|此时没有路线。巴士或地铁可能已停驶，请更改出发时间或地点。|Tiada laluan sekarang. Cuba waktu lain atau lokasi berdekatan.|இப்போது வழிகள் இல்லை. வேறு நேரம் அல்லது அருகிலுள்ள இடத்தை முயலவும்.
 ‹ Swipe a route sideways to switch options ›|‹ 左右滑动切换路线 ›|‹ Leret untuk tukar laluan ›|‹ வழியை மாற்றப் பக்கவாட்டில் நகர்த்தவும் ›
 No transfers|无需换乘|Tanpa pertukaran|மாற்றம் இல்லை
@@ -218,6 +239,14 @@ Hari Raya Puasa|开斋节|Hari Raya Puasa|நோன்புப் பெரு�
 National Day|国庆日|Hari Kebangsaan|தேசிய நாள்
 Deepavali|屠妖节|Deepavali|தீபாவளி`);
   add(`Too late|来不及|Terlepas|தாமதம்
+Edit|编辑|Sunting|திருத்து
+Undo|撤销|Buat asal|செயல்தவிர்
+Or buzz me when the bus is|或在巴士还有以下时间时提醒我|Atau ingatkan saya apabila bas tinggal|அல்லது பேருந்து இவ்வளவு தொலைவில் நினைவூட்டு
+2 min away|还有 2 分钟时|2 minit sebelum tiba|2 நிமிடம் முன்
+What do these mean?|这些符号是什么意思？|Apakah maksudnya?|இவற்றின் பொருள் என்ன?
+Report a wrong timing|报告时间有误|Lapor masa yang salah|தவறான நேரத்தைத் தெரிவிக்க
+Plan a trip here|前往此处|Rancang perjalanan ke sini|இங்கே செல்லத் திட்டமிடுக
+◉ Focus mode|◉ 专注模式|◉ Mod fokus|◉ கவன முறை
 Ends here|终点站|Tamat di sini|இங்கே முடிகிறது
 Go now|现在出发|Gerak kini|இப்போது செல்க
 then|之后|kemudian|பின்
@@ -269,6 +298,9 @@ Type a stop name, road, bus number, place or postal code.|输入站名、路名�
     if(prefix) return prefix[1]+translate(prefix[2]);
     const pick=(zh,ms,ta)=>[null,zh,ms,ta][index];
     return key
+      .replace(/^Arrive (\d+) min earlier$/,(_,n)=>pick("早 "+n+" 分钟到达","Tiba "+n+" min lebih awal",n+" நிமிடம் முன்னதாகச் சேரலாம்"))
+      .replace(/^From (.+) · (All|Bus|Train)$/,(_,a,b)=>{const t=x=>dictionary.get(x.toLowerCase())?.[index]||x;return pick("从 ","Dari ","தொடக்கம்: ")+t(a)+" · "+t(b);})
+      .replace(/^Leave (\d+) min later$/,(_,n)=>pick("晚 "+n+" 分钟出发","Bertolak "+n+" min kemudian",n+" நிமிடம் தாமதமாகப் புறப்படலாம்"))
       .replace(" · Leave in ",pick(" · 出发倒计时 "," · Bertolak dalam "," · புறப்பட இன்னும் "))
       .replace(" · Leave now"," · "+dictionary.get("leave now")[index])
       .replace(/(\d+) min to spare/,(_,n)=>pick("剩余 "+n+" 分钟",n+" min tambahan",n+" நிமிடம் மீதம்"))

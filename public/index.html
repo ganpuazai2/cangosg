@@ -21,6 +21,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script defer src="/connections.js"></script>
+<script defer src="/planner.js"></script>
 <script defer src="/festive.js"></script>
 <script defer src="/app.js"></script>
 <script defer src="/languages.js"></script>
@@ -44,8 +45,8 @@
     --hero-a: #0d7377; --warn: #a3390b; --rain: #1d5a93;
     --panel: #151a1f; --panel-2: #1d242b; --panel-line: #2b333b; --panel-ink: #e9eef1; --panel-muted: #8e9ba6;
     --led: #ffb21e; --led-dim: #b9852a; --led-glow: rgba(255, 178, 30, .35);
-    --ns: #d42e12; --ew: #009645; --cc: #fa9e0d; --dt: #005ec4; --ne: #9900aa; --te: #9d5b25; --lrt: #748477; --bus: #3b4a57; --walk: #8d99a3;
-    --ok: #13834f; --mid: #a77400; --bad: #c4321f;
+    --ns: #d42e12; --ew: #007f39; --cc: #fa9e0d; --dt: #005ec4; --ne: #9900aa; --te: #9d5b25; --lrt: #748477; --bus: #3b4a57; --walk: #8d99a3;
+    --ok: #0f7043; --mid: #a77400; --bad: #c4321f;
     --ui: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", sans-serif;
     --dot: "Doto", ui-monospace, "SF Mono", Menlo, monospace;
     --r-lg: 18px; --r-md: 12px; --r-sm: 8px;
@@ -157,6 +158,7 @@
   .times-line { font-size: 14px; color: var(--muted); margin: 2px 0 8px; }
   .late { color: var(--warn); font-weight: 700; }
   .legs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 6px; color: var(--muted); }
+  .pill[style*="--cc"] { color: #2b1700; }
   .pill { font-size: 14px; font-weight: 800; padding: 3px 8px; border-radius: 6px; color: #fff; background: var(--bus); }
   .pill.walk { background: transparent; color: var(--muted); font-weight: 600; padding-inline: 2px; }
   .tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 7px; border-radius: 999px; margin-left: 6px; vertical-align: 3px; letter-spacing: 0; }
@@ -345,21 +347,13 @@
   .toggle small { color: var(--muted); font-size: 14px; }
   .save-as { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; color: var(--muted); }
 
-  /* my commute: the hero, an LED board of its own */
-  .commute-card { background: var(--panel); color: var(--panel-ink); border-color: var(--panel-line);
-                  background-image: radial-gradient(rgba(255,255,255,.035) 1px, transparent 1.2px); background-size: 5px 5px; }
-  .commute-card .dir { font-size: 15px; font-weight: 700; color: var(--panel-muted); }
-  .commute-card .dir b { color: var(--panel-ink); }
-  .commute-card .it-head span { color: var(--panel-muted); }
-  .commute-card .it-head .big-min { font-family: var(--dot); font-weight: 900; font-size: 52px; line-height: 1; color: var(--led); text-shadow: 0 0 14px var(--led-glow);
-                           animation: tick .6s ease-out; }
-  .commute-card .it-head .big-min small { font-family: var(--ui); font-size: 18px; font-weight: 700; color: var(--panel-muted); text-shadow: none; margin-left: 4px; }
+  /* my commute: same look as the Home card */
+  .commute-card { --panel-ink: var(--ink); box-shadow: 0 8px 26px #0a2a3a12; }
+  .commute-card .dir { font-size: 15px; color: var(--muted); }
+  .commute-card .dir b { color: var(--ink); }
+  .commute-card .it-head .big-min { font-weight: 800; font-size: 36px; line-height: 1.1; letter-spacing: -.03em; color: var(--accent); }
+  .commute-card .it-head .big-min small { font-size: 16px; margin-left: 4px; letter-spacing: 0; }
   .commute-card .legs { margin: 8px 0 0; }
-  .commute-card .nudge { background: var(--panel-2); color: var(--panel-ink); }
-  .commute-card .nudge.go { color: #49e0a0; } .commute-card .nudge.run { color: #ff8a75; }
-  .commute-card .nudge small { color: var(--panel-muted); }
-  .commute-card .muted { color: var(--panel-muted); }
-  .commute-card .btn.ghost { background: var(--panel-2); color: var(--panel-ink); }
   .commute-actions { display: flex; gap: 8px; margin-top: 12px; }
   .commute-actions .btn { flex: 1; }
 
@@ -401,11 +395,36 @@
   details.key summary { cursor: pointer; font-weight: 700; color: var(--accent); list-style: none; }
   details.key summary::-webkit-details-marker { display: none; }
   details.key p { margin: 4px 0 0; }
-  /* only the chosen route shows its full steps; the others stay as one-line summaries */
+  /* Keep route comparisons compact until the rider opens the steps. */
   .card.route:not(.selected) .rail, .card.route:not(.selected) .xfer, .card.route:not(.selected) .nudge,
-  .card.route:not(.selected) .take, .card.route:not(.selected) .times-line { display: none; }
-  .card.route:not(.selected) .legs { margin-bottom: 0; }
-  .card.route:not(.selected)::after { content: "Tap to see steps"; display: block; font-size: 13px; color: var(--accent); font-weight: 700; margin-top: 4px; }
+  .card.route:not(.selected) .take, .card.route:not(.selected) .times-line.xfer { display: none; }
+  #routeOrder:not([hidden]) { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:14px 0 8px; font-size:14px; }
+  #routeSort { min-width:0; max-width:72%; font:inherit; color:inherit; background:var(--card); border:1px solid var(--muted); padding:9px; border-radius:12px; }
+  .journey-parts { display:flex; gap:4px 14px; flex-wrap:wrap; font-size:13px; margin-bottom:10px; }
+  .journey-parts span { display:inline-flex; gap:4px; align-items:center; }
+  .journey-parts span::before { content:""; width:8px; height:8px; background:var(--part); border-radius:50%; }
+  .journey-bar { display:flex; gap:2px; height:5px; border-radius:5px; overflow:hidden; margin:10px 0 6px; }
+  .journey-bar i { background:var(--part); }
+  .part-walk { --part:#de9941; }
+  .part-ride { --part:#3799dc; }
+  .part-wait { --part:#9993c7; }
+  #routeUpgrade { display:flex; gap:4px; flex:none; border-radius:14px; margin:4px 0 8px; background:var(--accent); color:var(--accent-ink); }
+  #routeUpgrade button { min-height:44px; font:inherit; background:transparent; border:0; color:inherit; cursor:pointer; }
+  #routeUpgrade #viewUpgrade { display:flex; flex:1; flex-wrap:wrap; gap:4px 12px; align-items:center; justify-content:space-between; text-align:left; padding:9px 0 9px 14px; font-size:14px; }
+  #viewUpgrade span { text-decoration:underline; text-underline-offset:3px; }
+  #routeUpgrade #hideUpgrade { width:44px; font-size:22px; }
+  #routeOptions summary { cursor:pointer; color:var(--accent); padding:12px 0; font-weight:700; }
+  .route .incl-wait { display:block; font-size:13px; color:var(--muted); }
+  .route .route-label { background:color-mix(in srgb,var(--accent) 12%,var(--card)); color:var(--accent); font-size:13px; font-weight:750; padding:4px 10px; border-radius:18px; display:inline-block; margin-bottom:6px; }
+  .route .route-label.problem { color:var(--warn); background:color-mix(in srgb,var(--warn) 10%,var(--card)); }
+  .route .route-label:empty, .route:not(.expanded) .route-body { display:none; }
+  .route .toggle-steps { display:flex; align-items:center; gap:6px; color:var(--accent); font-weight:700; font-size:14px; min-height:44px; padding:0; background:none; border:0; cursor:pointer; }
+  .route .toggle-steps:after { content:"›"; font-size:18px; line-height:1; transform:rotate(90deg); }
+  .route.expanded .toggle-steps:after { transform:rotate(-90deg); }
+  .route .legs { margin:0; }
+  .route .route-body { border-top:1px solid color-mix(in srgb,var(--muted) 25%,transparent); }
+  .route .live-note { color:var(--warn); font-size:14px; font-weight:700; }
+  .route .live-note:empty { display:none; }
   /* ---------- refresh: colour, hero header, touch feedback ---------- */
   header.hero { margin: calc(-10px - env(safe-area-inset-top)) -16px 4px; padding: calc(16px + env(safe-area-inset-top)) 18px 18px;
     background: var(--hero-a); color: #fff; border-radius: 0 0 26px 26px;
@@ -463,7 +482,7 @@
             background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
   .skel i.lg { height: 26px; width: 40%; } .skel i.md { width: 75%; } .skel i.sm { width: 50%; }
   @keyframes shimmer { to { background-position: -200% 0; } }
-  .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 2500; transform: translateX(-50%);
+  .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 3200; transform: translateX(-50%);
            background: var(--panel); color: var(--panel-ink); padding: 10px 16px; border-radius: 999px; font-size: 14px; font-weight: 700;
            box-shadow: 0 10px 30px rgba(0,0,0,.3); animation: toast 2.2s ease both; pointer-events: none; white-space: nowrap; }
   body.riding .toast { bottom: 280px; }
@@ -519,8 +538,9 @@
                 display: grid; gap: 10px; animation: rise .28s cubic-bezier(.2,.8,.2,1); }
   .sheet-k { margin: 0; font-size: 13px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
   .sheet-card h3 { margin: 0; font-size: 20px; }
-  .sheet-opts { display: grid; gap: 8px; }
-  .sheet-opts .btn:not(:first-child) { background: var(--chip); color: var(--ink); box-shadow: none; }
+  .sheet-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 6px; }
+  .sheet-opts > :is(b, p) { grid-column: 1 / -1; }
+  .sheet-opts .btn { padding-inline: 4px; font-size: 15px; }
   .sheet-note { margin: 0; font-size: 13px; color: var(--muted); }
   .rem-pop { position: fixed; z-index: 3100; left: 50%; top: 30%; transform: translateX(-50%); width: min(90vw, 380px); background: var(--panel); color: var(--panel-ink);
              border-radius: 22px; padding: 22px; display: grid; gap: 8px; text-align: center; box-shadow: 0 0 0 4px var(--led), 0 20px 60px rgba(0,0,0,.5);
@@ -588,9 +608,15 @@
   .sheet-head h3 { margin: 0; font-size: 22px; }
   .sheet-scroll { overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 10px; flex: 1; margin: 0 -18px; padding: 2px 18px 8px; }
   .sheet-foot { flex: 0 0 auto; padding-top: 10px; border-top: 1px solid var(--line); margin: 0 -18px; padding-inline: 18px; }
-  .stop-actions { display: grid; grid-template-columns: 1fr 1fr auto 1.2fr; gap: 8px; }
+  .stop-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .stop-actions .btn { flex: 1 1 auto; padding-inline: 10px; }
+  .stop-actions #ssRefresh { flex-grow: 0; min-width: 44px; }
+  html[lang^="ta"] .stop-actions .btn { font-size: 13px; padding-inline: 6px; }
   .stop-actions .btn { min-height: 50px; padding: 10px; }
   .sheet-card .btn, .sheet-card .chip { min-height: 48px; }
+  #stopSheet .sheet-card { position: relative; }
+  #stopSheet .sheet-x { position: absolute; right: 18px; top: 37px; z-index: 1; }
+  #stopSheet .stop-head { padding-right: 52px; }
   #stopSheet #arrivals > .card { border: 0; box-shadow: none; padding: 0; background: none; }
   body.sheet-open { overflow: hidden; }
 
@@ -608,7 +634,8 @@
   .map-host { display: flex; flex-direction: column; gap: 12px; }
   .view[data-view="map"] #map { height: calc(100vh - 300px); min-height: 320px; }
   .view[data-view="map"] .map-wrap.big #map { height: calc(100vh - 200px); }
-  #planMapHost #map { height: 240px; }
+  #planMapHost #map { height: 170px; }
+  #planMapHost .map-wrap:not(.big) :is(#mapIn, #mapOut, #mapFit) { display: none; }
 
   /* themes */
   .themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
@@ -670,7 +697,7 @@
   #quickTrips{overflow-x:auto;scrollbar-width:none}
   #quickTrips button{white-space:nowrap;flex-shrink:0}
   #quickTrips small{color:var(--muted)}
-  .journey{display:flex;background:var(--card);border-radius:14px;padding-left:10px}
+  .journey{display:flex;background:var(--card);border-radius:14px;padding-left:10px;overflow:hidden}
   .journey button:first-child{display:grid;gap:2px}
   .journey button[data-remove]{width:48px;justify-content:center;font-size:22px}
   #saveJourney{margin:8px 0;color:var(--accent)}
@@ -698,7 +725,6 @@
   .connect [data-source]{display:inline-block;padding:2px 6px;font-size:12px;border-radius:6px;background:var(--card);font-weight:700}
   .connect [data-source=live]{color:var(--ok)}
   #remindSheet .sheet-card{overflow-y:auto}
-  #focusStop,#focusFromTime{flex:none;min-height:44px;padding:10px;margin-bottom:8px}
   body:has(#focusView[open]){overflow:hidden}
   #focusView{--signal:#71f1c1;box-sizing:border-box;inset:0;margin:0;padding:0;max-width:none;max-height:none;width:100%;height:100vh;height:100dvh;border:none;overflow:auto;background:radial-gradient(ellipse at 50% 36%,#144651 0,#0a2636 46%,#071823 90%);color:#f2fcfb;color-scheme:dark;overscroll-behavior:contain}
   #focusView[data-phase=go]{--signal:#ffe299}
@@ -814,6 +840,8 @@ html:not(:lang(en)) .btn{white-space:normal;height:auto;line-height:1.4}
 #usualTrip small,.jam small,.smartCompare small{display:block;margin:4px 0;font-size:13px;color:var(--muted)}
 .jam[data-risk="true"]:not(:empty){background:color-mix(in srgb,#fdaa36 13%,var(--card));border-left:3px solid #eea532}
 #routes .route:not(.selected) .jam:not(:empty){display:block}
+#routes .route:not(.selected) .jam:not([data-risk="true"]){background:none;padding:0;color:var(--muted)}
+#routes .route:not(.selected) .jam:not([data-risk="true"]) b{font-weight:400}
 #routes .route:not(.selected) .jam>*:not(:first-child){display:none}
 #usualTrip button,.smartCompare button,.jam button{display:block;margin:8px 0 0;white-space:normal;max-width:100%;text-align:left}
 .smartCompare{margin-bottom:10px}
@@ -898,7 +926,7 @@ header.hero .tapBurst{position:absolute;z-index:0;width:120px;height:120px;margi
 .g-info b,.g-info span span{white-space:nowrap}
 .g-then{display:block;font-variant-numeric:tabular-nums}
 .occ{background:none}.occ.SEA{color:var(--ok)}.occ.SDA{color:var(--mid)}.occ.LSD{color:var(--bad)}
-.g-go{font-size:12.5px;font-weight:800;padding:7px 8px;border-radius:14px;white-space:nowrap;background:color-mix(in srgb,var(--ok) 15%,var(--card));color:color-mix(in srgb,var(--ok) 78%,var(--ink))}
+.g-go{font-size:12.5px;font-weight:800;padding:7px 8px;border-radius:14px;max-width:104px;text-align:center;line-height:1.25;background:color-mix(in srgb,var(--ok) 15%,var(--card));color:color-mix(in srgb,var(--ok) 78%,var(--ink))}
 .g-go[data-go=now]{background:var(--accent);color:var(--accent-ink)}
 .g-go[data-go=late],.g-go.plain{background:var(--chip);color:var(--muted)}
 .g-all{min-height:44px}
@@ -916,7 +944,12 @@ body.big .g-info,body.big .g-open small,body.big .g-tip{font-size:16px}
 .miss-note{margin:8px 0 0;font-size:14px;color:var(--muted)}
 
 #remDest{margin:0}#remDest:empty{display:none}
-.stop-shortcuts .btn{min-width:0;padding-inline:6px}
+/* Saved rows, edit and undo */
+.sub-h{display:flex;align-items:baseline;gap:8px}
+#favEditBtn{margin-left:auto;min-height:44px;padding:0 4px}
+.toast.has-undo{pointer-events:auto;animation:none;display:flex;align-items:center;gap:6px;padding-block:2px;padding-right:6px}
+#remindSheet .row .btn{flex:1;padding-inline:6px}
+.toast button{min-height:44px;padding:0 12px;border:0;background:none;color:var(--led);font:inherit}
 /* Search sheet */
 #planOpen{flex:1}
 #searchSheet #finder{display:flex;flex-direction:column;flex:1;min-height:0;margin-top:10px}
@@ -924,7 +957,7 @@ body.big .g-info,body.big .g-open small,body.big .g-tip{font-size:16px}
 #stopMatches h4{margin:14px 0 2px;font-size:14px;color:var(--muted)}
 #stopMatches button,.journey button{display:flex;align-items:center;gap:12px;width:100%;background:none;color:var(--ink);border:0;text-align:left;min-height:48px;padding:10px 4px;font-size:16px}
 #stopMatches button+button,.journey+.journey{border-top:1px solid var(--line)}
-#stopMatches button:hover,.journey button:hover{background:var(--chip)}
+@media (hover:hover){#stopMatches button:hover{background:var(--chip)}.journey button:hover b{text-decoration:underline}}
 #stopMatches span{flex:none;min-width:56px;text-align:center;font-weight:700;font-size:14px;padding:6px;border-radius:8px;color:var(--accent-ink);background:var(--accent)}
 #stopMatches b{flex:1;min-width:0;overflow-wrap:anywhere}
 #stopMatches small,.journey small{display:block;color:var(--muted);font-weight:400}
@@ -1012,7 +1045,6 @@ body.big .g-info,body.big .g-open small,body.big .g-tip{font-size:16px}
 
   <!-- ========== NEARBY ========== -->
   <div class="view" data-view="nearby" hidden>
-    <button id="nearSearch" class="btn ghost">Search stops, buses and places</button>
     <section data-sec="nearby" id="nearbyBody">
       <h2 class="vh">Near you <span class="count" data-count="nearby"></span></h2>
       <div id="nearby">
@@ -1029,14 +1061,15 @@ body.big .g-info,body.big .g-open small,body.big .g-tip{font-size:16px}
     <section><h3 class="sub-h">Saved journeys</h3><div id="journeyList"></div>
       <p class="muted small" id="journeyEmpty">Plan a route, then tap Save journey for a shortcut on Home.</p></section>
     <section data-sec="savedstops">
-      <h3 class="sub-h">Saved stops <span class="count" data-count="savedstops"></span></h3>
+      <h3 class="sub-h">Saved stops <span class="count" data-count="savedstops"></span><button class="linkbtn" id="favEditBtn" hidden>Edit</button></h3>
+      <div id="favStops" class="stop-list" hidden></div>
       <div id="favEdit" class="fav-edit"></div>
       <div id="favEmpty" class="empty" hidden><div class="illo" data-illo="star"></div>
         <p><b>No saved stops yet</b><br><span class="muted">Tap ☆ on any stop and it'll live on your Home screen.</span></p></div>
     </section>
     <section id="favs" data-sec="favs">
       <h3 class="sub-h">Saved places</h3>
-      <div id="favPlaces" class="chips"></div>
+      <div id="favPlaces"></div>
       <p id="favPlacesEmpty" class="muted small">Plan a trip and tap ☆ next to the destination to save it here.</p>
     </section>
     <section id="tripsSec" data-sec="trips" hidden>
@@ -1156,21 +1189,30 @@ body.big .g-info,body.big .g-open small,body.big .g-tip{font-size:16px}
       </div>
       <div class="when" role="group" aria-label="Travel by">
         <div class="seg">
-          <button data-only="any" aria-pressed="true">Bus + MRT</button>
-          <button data-only="bus" aria-pressed="false">Bus only</button>
-          <button data-only="mrt" aria-pressed="false">MRT only</button>
+          <button data-only="any" aria-pressed="true">All</button>
+          <button data-only="bus" aria-pressed="false">Bus</button>
+          <button data-only="mrt" aria-pressed="false">Train</button>
         </div>
       </div>
+      <div id="planMapHost"></div>
+      <details id="routeOptions" hidden><summary>Route options</summary>
+      <label id="routeOrder" hidden><span>Sort by</span>
+        <select id="routeSort"><option value="time">Earliest arrival</option><option value="changes">Fewer transfers</option><option value="walk">Less walking</option></select>
+      </label>
+      <div id="bufferChoices" hidden><b>Time to spare at each stop</b>
+        <div role="group" aria-label="Preferred boarding margin"><button data-buffer="1">1 min</button><button data-buffer="3">3 min</button><button data-buffer="5">5 min</button></div>
+        <small>Compare connections after walking. Trip totals use the original timetable.</small></div>
+      </details>
+      <div id="routes" aria-live="polite"></div>
       <div id="saveAs" class="save-as" hidden>Save destination as
         <button class="chip small" id="saveHome">🏠 Home</button>
         <button class="chip small" id="saveWork">💼 Work</button>
       </div>
       <button id="saveJourney" hidden class="chip" aria-pressed="false">☆ Save journey</button>
-      <div id="planMapHost"></div>
-      <div id="bufferChoices" hidden><b>Time to spare at each stop</b>
-        <div role="group" aria-label="Preferred boarding margin"><button data-buffer="1">1 min</button><button data-buffer="3">3 min</button><button data-buffer="5">5 min</button></div>
-        <small>Compare connections after walking. Trip totals use the original timetable.</small></div>
-      <div id="routes" aria-live="polite"></div>
+    </div>
+    <div id="routeUpgrade" hidden>
+      <button type="button" id="viewUpgrade"><strong role="status"></strong><span>View route</span></button>
+      <button type="button" id="hideUpgrade" aria-label="Close">×</button>
     </div>
     <div class="sheet-foot row">
       <button class="btn ghost" id="swap" aria-label="Swap from and to">⇅</button>
@@ -1229,12 +1271,13 @@ body.big .g-info,body.big .g-open small,body.big .g-tip{font-size:16px}
 <div id="stopSheet" class="sheet" role="dialog" aria-modal="true" aria-label="Bus stop" hidden>
   <div class="sheet-card">
     <div class="grab" aria-hidden="true"></div>
-    <div class="stop-shortcuts"><button id="focusStop" class="btn ghost">◉ Focus mode</button><button class="btn" id="stopAlarm">Set alert</button><button class="btn ghost" id="stopShare">Share</button></div><div class="sheet-scroll"><div id="arrivals" aria-live="polite"></div></div>
+    <button class="btn small ghost sheet-x" data-close aria-label="Close">✕</button>
+    <div class="sheet-scroll"><div id="arrivals" aria-live="polite"></div></div>
     <div class="sheet-foot stop-actions">
-      <button class="btn ghost" id="ssFav">☆ Save</button>
-      <button class="btn ghost" id="ssMap">🗺 Map</button>
+      <button class="btn" id="stopAlarm">Set alert</button>
+      <button class="btn ghost" id="ssMap">Map</button>
+      <button class="btn ghost" id="stopShare">Share</button>
       <button class="btn ghost" id="ssRefresh" aria-label="Refresh">↻</button>
-      <button class="btn" data-close>Done</button>
     </div>
   </div>
 </div>
@@ -1242,23 +1285,21 @@ body.big .g-info,body.big .g-open small,body.big .g-tip{font-size:16px}
 <div id="remindSheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="remTitle" hidden>
   <div class="sheet-card">
     <div class="grab" aria-hidden="true"></div>
-    <p class="sheet-k">🔔 Remind me</p>
-    <h3 id="remTitle"></h3>
+    <div class="sheet-head"><h3 id="remTitle"></h3><button class="btn small ghost sheet-x" id="remCancel" aria-label="Close">✕</button></div>
     <p id="remDest" class="muted"></p>
+    <button id="timeAlarm" class="btn">Set departure alert</button>
+    <div class="sheet-opts" role="group" aria-labelledby="leadTitle">
+      <b id="leadTitle">Or buzz me when the bus is</b>
+      <button class="btn ghost" data-lead="2">2 min away</button>
+      <button class="btn ghost" data-lead="3">3 min away</button>
+      <button class="btn ghost" data-lead="5">5 min away</button>
+      <p class="sheet-note">Keep CanGo SG open on screen. We'll keep the screen on, then buzz and beep. Alerts can pause when your phone locks.</p>
+    </div>
     <div class="walk-editor"><label for="walkTime">My walk to this stop</label>
       <select id="walkTime"></select>
       <small>Used for departure estimates on Home. Saved on this device.</small>
     </div>
-    <button id="timeAlarm" class="btn">Set departure alert</button>
-    <button id="focusFromTime" class="btn ghost">◉ Start Focus mode</button>
-    <div class="sheet-opts">
-      <button class="btn" data-lead="2">When it's 2 min away</button>
-      <button class="btn" data-lead="3">3 min away</button>
-      <button class="btn" data-lead="5">5 min away</button>
-    </div>
-    <p class="sheet-note">Keep CanGo SG open on screen. We'll keep the screen on, then buzz and beep. Alerts can pause when your phone locks.</p>
-    <button class="btn ghost" id="pinBus"></button>
-    <button class="btn ghost" id="remCancel">Cancel</button>
+    <div class="row"><button class="btn ghost" id="pinBus"></button><button id="focusFromTime" class="btn ghost">◉ Focus mode</button></div>
   </div>
 </div>
 <div id="remindPop" class="rem-pop" role="alert" hidden><b></b><span></span><button class="btn">OK, going</button></div>

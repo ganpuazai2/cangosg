@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "node scripts/build-stops.mjs",
+  "buildCommand": "node scripts/build-stops.mjs && node scripts/build-rail.mjs",
+  "functions": { "api/route.js": { "includeFiles": "api/_rail.gz" } },
   "outputDirectory": "public",
   "headers": [
     {

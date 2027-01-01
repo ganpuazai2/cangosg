@@ -151,7 +151,7 @@ const intro=el("alertIntro");
 function dismissIntro(){
   if(intro.open)intro.close();
 }
-intro.querySelector('[aria-label="Close alerts"]').onclick=dismissIntro;
+el("closeAlertIntro").onclick=dismissIntro;
 el("dismissAlerts")?.addEventListener("click",dismissIntro);
 intro.addEventListener("click",event=>{
   if(event.target!==intro)return;

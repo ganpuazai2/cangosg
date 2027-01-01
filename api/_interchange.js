@@ -16,7 +16,7 @@ function direction(results) {
   }
 }
 
-function clock(ms, arriveBy) {
+export function clock(ms, arriveBy) {
   // Never round an onward departure down or an inbound arrival up.
   const minute = (arriveBy ? Math.floor : Math.ceil)(ms / 60000);
   const iso = new Date(minute * 60000 + 8 * 3600000).toISOString();

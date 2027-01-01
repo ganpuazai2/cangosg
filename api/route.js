@@ -1,6 +1,6 @@
-import { collectOptions } from "./_options.js";
+import { collectOptions, beforeDeadline } from "./_options.js";
 import { railProposal } from "./_rail.js";
-import { rankRoutes, viaOutram, viaProposal, usefulRail } from "./_interchange.js";
+import { clock, rankRoutes, viaOutram, viaProposal, usefulRail } from "./_interchange.js";
 import { onemap, send, limited } from "./_lib.js";
 
 // GET /api/route?from=lat,lng&to=lat,lng
@@ -28,12 +28,17 @@ function sgDateTime(when, hhmm) {
   return { date, time };
 }
 
-async function plan(from, to, { date, time, mode, maxWalk, arriveBy, n, signal }) {
+async function plan(from, to, opts) {
+  if (!opts.arriveBy) return depart(from, to, opts);
+  const deadline = Date.parse(opts.date.slice(6) + "-" + opts.date.slice(0,5) + "T" + opts.time + "+08:00");
+  return beforeDeadline(deadline, ms => depart(from, to, { ...opts, ...clock(ms) })
+    .catch(e => { if (e.message === "OneMap 404") return []; throw e; }));
+}
+async function depart(from, to, { date, time, mode, maxWalk, n, signal }) {
   const qs = new URLSearchParams({
     start: from, end: to, routeType: "pt", date, time, mode,
     maxWalkDistance: String(maxWalk), numItineraries: String(n),
   });
-  if (arriveBy) qs.set("arriveBy", "true");
   const d = await onemap(`/api/public/routingsvc/route?${qs}`, { auth: true, signal });
   return d.plan?.itineraries || [];
 }
@@ -114,7 +119,7 @@ export default async function handler(req, res) {
     let raw, partial = false, fallback = null;
     if (compare) {
       ({ raw, partial } = await collectOptions(req.query.only, mode =>
-        plan(from, to, { ...base, mode, n: 3, signal: AbortSignal.timeout(5000) }).catch(none), isMrtJourney));
+        plan(from, to, { ...base, mode, n: 3, signal: AbortSignal.timeout(when === "arrive" ? 9000 : 5000) }).catch(none), isMrtJourney));
     } else {
       const bus = (n) => plan(from, to, { ...base, mode: "BUS", n }).catch(none);
       const jobs = [busOnly ? bus(3) : plan(from, to, { ...base, mode: mrtOnly ? "RAIL" : "TRANSIT", n: 3 }).catch(none)];

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { collectOptions } from "../api/_options.js";
+import { beforeDeadline, collectOptions } from "../api/_options.js";
 import handler, { isMrtJourney } from "../api/route.js";
 
 const { ranked, breakdown, mode, elapsed, badges } = vm.runInNewContext(
@@ -59,12 +59,16 @@ test("All requests three modes, shares one authentication and dates the Singapor
     }
     const params=new URL(url).searchParams;
     modes.push(params.get("mode"));
-    assert.equal(params.get("arriveBy"),"true");
-    return Response.json({plan:{itineraries:[]}});
+    // Like the real OneMap: always plans forward from the given time, whatever arriveBy says.
+    const [mm,dd,yy]=params.get("date").split("-");
+    const startTime=Date.parse(`${yy}-${mm}-${dd}T${params.get("time")}+08:00`)+120000;
+    const leg={mode:"BUS",route:"1",startTime,endTime:startTime+2400000,duration:2400,distance:9000,from:{name:"A",lat:1.33,lon:103.74},to:{name:"B",lat:1.33,lon:103.86}};
+    return Response.json({plan:{itineraries:[{duration:2400,startTime,endTime:startTime+2400000,walkDistance:0,transfers:0,legs:[leg]}]}});
   });
   const req={headers:{},query:{from:"1.33,103.74",to:"1.33,103.86",when:"arrive",time:"08:45",compare:"1"}};
   await handler(req,{status(code){assert.equal(code,200);return this;},json(body){result=body;}});
-  assert.deepEqual(modes.sort(),["BUS","RAIL","TRANSIT"]);
+  assert.deepEqual([...new Set(modes)].sort(),["BUS","RAIL","TRANSIT"]);
+  assert.ok(result.itineraries.length);
   assert.equal(auth,1);
   assert.equal(result.partial,false);
   assert.equal(new Date(result.deadline).toISOString().slice(11,16),"00:45");
@@ -85,4 +89,14 @@ test("one badge per option, no endorsements for disrupted or late routes",()=>{
   assert.equal(badges([bus,train],"arrive",725,"time").size,0);
   assert.equal(badges([bus,train],"arrive",727,"time").get(bus),"Latest departure");
   assert.equal(badges([bus,train],"depart",null,"walk").get(train),"Least walking");
+});
+test("arrive-by works back from the deadline and never leaves in the past",async()=>{
+  const min=60000, deadline=1000*min;
+  const every10=async at=>{const s=Math.ceil(at/(10*min))*10*min;return [{startTime:s,endTime:s+35*min},{startTime:s+10*min,endTime:s+45*min}];};
+  const trips=await beforeDeadline(deadline,every10,0);
+  assert.ok(trips.every(it=>it.endTime<=deadline));
+  assert.equal(Math.max(...trips.map(it=>it.startTime)),960*min);
+  const rushed=await beforeDeadline(deadline,every10,990*min);
+  assert.ok(rushed.length && rushed.every(it=>it.startTime>=990*min));
+  assert.equal((await beforeDeadline(deadline,async at=>at===deadline?[]:every10(at),0)).length>0,true);
 });

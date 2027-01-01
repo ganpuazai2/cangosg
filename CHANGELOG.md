@@ -23,6 +23,7 @@ Plain-language record of every change to the app, newest first.
 - Sort by earliest arrival, fewer transfers or less walking, and choose how much spare time you want at each stop.
 - "Show steps" opens a route with its walk, ride and wait times. See [how routes are worked out](docs/hybrid-routing.md).
 - Routes sit higher on the screen, under a smaller map.
+- **Arrive by** now finds trips that get there on time. OneMap was ignoring the setting, so every trip left at the time you wanted to arrive.
 
 ### Tidier screens
 - **Favourites show live times** for each saved stop. Tap Edit to reorder, rename or remove.
